@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carga de cana · Qwen3-VL-4B com QLoRA</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: auto; max-width: 1440px; padding: 24px; background: #eff2ea; color: #223628; font: 16px system-ui }
+  h1 { font-size: clamp(24px, 4vw, 38px) }
+  h2 { font-size: 17px; margin: 0 0 12px; overflow-wrap: anywhere }
+  article { background: white; padding: 16px; margin: 16px 0; border: 1px solid #d4ded0; border-radius: 10px }
+  .vistas { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 12px }
+  .vistas.comparacao { grid-template-columns: repeat(3, 1fr) }
+  .vistas.quatro { grid-template-columns: repeat(4, 1fr) }
+  .entradas { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+  figure { margin: 0; min-width: 0 }
+  figcaption { margin-top: 6px; font-size: 14px }
+  img, canvas { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #edf2ec }
+  @media (max-width: 1000px) {
+    .vistas.quatro { grid-template-columns: repeat(2, 1fr) }
+  }
+  @media (max-width: 780px) {
+    .vistas, .vistas.comparacao, .vistas.quatro, .entradas { grid-template-columns: 1fr }
+  }
+</style>
+<main>
+  <h1>Carga de cana · Qwen3-VL-4B com QLoRA</h1>
+  <p>As alturas usam a lateral da carroceria como referência de 100%. Cinza indica célula sem altura disponível.</p>
+  <label>Girar os modelos 3D <input id="angulo" type="range" min="12" max="70" value="35"></label>
+  <p id="resumo" hidden></p>
+  <section id="fotos" aria-label="Fotos de teste"></section>
+</main>
+<script type="application/json" id="dados">__DADOS__</script>
+<script>
+const dados = JSON.parse(document.getElementById("dados").textContent);
+function formatarTempo(segundos) {
+  return segundos.toLocaleString("pt-BR", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " s";
+}
+
+function tempoModelo(item, chave) {
+  const tempo = item.tempos?.[chave], localizacao = item.tempos?.localizacao_s;
+  return Number.isFinite(tempo) && Number.isFinite(localizacao) ? tempo + localizacao : null;
+}
+
+function duracaoModelo(item, chave) {
+  const tempo = tempoModelo(item, chave);
+  return tempo === null ? "" : ` · ${formatarTempo(tempo)}`;
+}
+
+function duracaoLocalizacao(item) {
+  const tempo = item.tempos?.localizacao_s;
+  return Number.isFinite(tempo) ? ` · ${formatarTempo(tempo)}` : "";
+}
+
+const ineditas = dados.every(item => !item.anotacao);
+if (ineditas) {
+  const resumo = document.getElementById("resumo");
+  resumo.hidden = false;
+  resumo.textContent = `${dados.filter(item => !item.erro).length} de ${dados.length} fotos com previsões completas. A grade dos três modelos usa os cantos previstos pelo localizador espacial treinado.`;
+  if (dados.some(item => item.tempos)) {
+    const nomes = [["puro_s", "Qwen puro"], ["qlora_s", "QLoRA"], ["espacial_s", "Espacial"]];
+    const totais = nomes.map(([chave, nome]) => {
+      const tempos = dados.map(item => tempoModelo(item, chave)).filter(tempo => tempo !== null);
+      if (!tempos.length) return null;
+      const total = tempos.reduce((soma, tempo) => soma + tempo, 0);
+      return `${nome} ${formatarTempo(total)} total (${formatarTempo(total / tempos.length)}/foto)`;
+    }).filter(Boolean);
+    resumo.textContent += ` Tempos com localização, sem carregamento dos pesos: ${totais.join(" · ")}.`;
+  }
+} else if (dados.some(item => item.puro)) {
+  const resumo = document.getElementById("resumo");
+  const total = dados.reduce((soma, item) => soma + item.total, 0);
+  const percentual = chave => (100 * dados.reduce(
+    (soma, item) => soma + item[chave], 0) / total
+  ).toLocaleString("pt-BR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  resumo.hidden = false;
+  resumo.textContent = `Acurácia nas ${dados.length} fotos: Qwen puro ${percentual("puro_acertos")}% · QLoRA ${percentual("qlora_acertos")}% · Espacial ${percentual("acertos")}%. Qwen puro e QLoRA usam a foto com grade e alturas representativas das classes. O espacial usa a foto original e a vista retificada para prever alturas contínuas.`;
+}
+if (ineditas || dados.some(item => item.qlora)) {
+  document.title = "Comparação de carga · Qwen3-VL-4B";
+  document.querySelector("h1").textContent = "Comparação de carga · Qwen3-VL-4B";
+}
+const angulo = document.getElementById("angulo");
+const vistas = [];
+
+function desenhar(canvas, grade, graus) {
+  const ctx = canvas.getContext("2d");
+  const rad = graus * Math.PI / 180, cos = Math.cos(rad), sen = Math.sin(rad);
+  const profundidade = (x, y) => x * sen + y * cos;
+  const projetar = (x, y, z) => [175 + 29 * (x * cos - y * sen), 155 + 13 * profundidade(x, y) - z];
+  function face(pontos, cor) {
+    ctx.beginPath();
+    pontos.forEach(([x, y, z], i) => {
+      const [px, py] = projetar(x, y, z);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    if (cor) {
+      ctx.fillStyle = cor;
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#4b62567a";
+    ctx.stroke();
+  }
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const celulas = grade.map((altura, i) => ({altura, x: i % 24, y: Math.floor(i / 24)}));
+  celulas.sort((a, b) => profundidade(a.x, a.y) - profundidade(b.x, b.y));
+  for (const {altura, x, y} of celulas) {
+    const z = altura ?? 0, x1 = x + 1, y1 = y + 1;
+    const topo = altura === null ? "#a8b1b0" : z === 0 ? "#ddd2ae" : `hsl(106 34% ${72 - z * .4}%)`;
+    if (z > 0) {
+      face([[x1,y,0],[x1,y1,0],[x1,y1,z],[x1,y,z]], "#4d7750");
+      face([[x,y1,0],[x1,y1,0],[x1,y1,z],[x,y1,z]], "#3e6142");
+    }
+    face([[x,y,z],[x1,y,z],[x1,y1,z],[x,y1,z]], topo);
+  }
+  face([[0,0,100],[24,0,100],[24,6,100],[0,6,100]]);
+}
+
+for (const item of dados) {
+  const artigo = document.createElement("article");
+  if (item.erro) {
+    artigo.innerHTML = `<h2></h2><div class="entradas">
+      <figure><img loading="lazy"><figcaption>Foto original</figcaption></figure>
+      ${item.grade ? `<figure><img loading="lazy"><figcaption>Cantos previstos${duracaoLocalizacao(item)}</figcaption></figure>` : ""}
+      </div><p></p>`;
+    artigo.querySelector("h2").textContent = item.nome;
+    artigo.querySelector("img").src = item.imagem;
+    artigo.querySelector("img").alt = item.nome;
+    if (item.grade) artigo.querySelectorAll("img")[1].src = item.grade;
+    artigo.querySelector("p").textContent = item.erro;
+    document.getElementById("fotos").append(artigo);
+    continue;
+  }
+  const comparar = Boolean(item.qlora);
+  const anotada = Boolean(item.anotacao);
+  const temPuro = Boolean(item.puro);
+  const quatro = anotada && temPuro;
+  const foto = `<figure><img loading="lazy"><figcaption>Foto original</figcaption></figure>`;
+  const entradas = comparar
+    ? `<div class="entradas">${foto}<figure><img loading="lazy">
+      <figcaption>${item.grade ? `Quatro cantos previstos e grade 6 × 24${duracaoLocalizacao(item)}` : "Carroceria retificada"}</figcaption>
+      </figure></div>`
+    : foto;
+  artigo.innerHTML = `<h2></h2><div class="vistas ${quatro ? "quatro" : comparar ? "comparacao" : ""}">
+    ${entradas}
+    ${anotada ? `<figure><canvas width="920" height="515" role="img" aria-label="3D da anotação"></canvas>
+      <figcaption>Anotação · ponto médio das faixas</figcaption></figure>` : ""}
+    ${temPuro ? `<figure><canvas width="920" height="515" role="img" aria-label="3D do Qwen puro"></canvas>
+      <figcaption>Qwen3-VL-4B puro${anotada ? ` · ${item.puro_acertos}/${item.total} células corretas` : ""}${duracaoModelo(item, "puro_s")}</figcaption></figure>` : ""}
+    ${comparar ? `<figure><canvas width="920" height="515" role="img" aria-label="3D do QLoRA"></canvas>
+      <figcaption>Qwen3-VL-4B com QLoRA${anotada ? ` · ${item.qlora_acertos}/${item.total} células corretas` : ""}${duracaoModelo(item, "qlora_s")}</figcaption></figure>` : ""}
+    <figure><canvas width="920" height="515" role="img" aria-label="3D da previsão"></canvas>
+      <figcaption>${comparar ? `Modelo espacial 4B${anotada ? ` · ${item.acertos}/${item.total} células corretas` : " · campeão"}` : "Previsão · alturas representativas das classes"}${duracaoModelo(item, "espacial_s")}</figcaption></figure>
+    </div>`;
+  artigo.querySelector("h2").textContent = anotada ? `${item.nome} · ${item.acertos}/${item.total} células corretas` : item.nome;
+  const img = artigo.querySelector("img");
+  img.src = item.imagem;
+  img.alt = item.nome;
+  const canvases = artigo.querySelectorAll("canvas");
+  let indice = 0;
+  if (anotada) {
+    vistas.push([canvases[indice++], item.anotacao]);
+  }
+  if (temPuro) {
+    vistas.push([canvases[indice++], item.puro]);
+  }
+  if (comparar) {
+    artigo.querySelectorAll("img")[1].src = item.grade || item.retificada;
+    vistas.push([canvases[indice++], item.qlora]);
+  }
+  vistas.push([canvases[indice], item.previsto]);
+  document.getElementById("fotos").append(artigo);
+}
+
+function atualizar() {
+  for (const [canvas, grade] of vistas) desenhar(canvas, grade, Number(angulo.value));
+}
+angulo.addEventListener("input", atualizar);
+atualizar();
+</script>
+</html>

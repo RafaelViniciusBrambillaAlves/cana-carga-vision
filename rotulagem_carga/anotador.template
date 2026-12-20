@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rotulagem da carga</title>
+<style>
+*{box-sizing:border-box} body{margin:auto;max-width:1700px;padding:20px;background:#edf2f6;color:#182837;font:15px system-ui,sans-serif}
+h1,h2,p{margin:0 0 10px} h2{font-size:17px} section{background:#fff;border:1px solid #c6d5dd;border-radius:9px;padding:14px;margin-bottom:12px}
+.linha{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.paineis{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px}
+button,input,select{font:inherit} button,select,input:not([type=file]):not([type=range]){padding:6px 8px;border:1px solid #9bafb9;border-radius:5px;background:#fff}
+input[type=number]{width:70px} button{cursor:pointer} button:disabled{opacity:.5;cursor:default}
+button.principal{background:#174e6b;color:white} canvas{width:100%;display:block;background:#172d39;border-radius:4px}
+#original,#mapa{touch-action:none;cursor:crosshair} #mensagem{min-height:1.4em} .referencias{display:flex;gap:12px;flex-wrap:wrap}
+.referencias img{display:block;max-width:340px;max-height:180px;margin-top:8px} [hidden]{display:none!important}
+.processo{display:grid;gap:8px;margin:0 0 14px;padding:0;grid-template-columns:repeat(3,1fr);list-style:none}
+.processo li{background:#e9f0f4;color:#375063;padding:8px 12px;border-radius:5px;font-weight:600}
+.processo li[aria-current=step]{background:#174e6b;color:white}
+.situacao{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+#estadoDisco{color:#285345;font-weight:600} #estadoDisco[data-erro]{color:#9a331f}
+.passos{font-size:14px;color:#405869} .acoes{margin-top:10px}
+#nomeFoto{overflow-wrap:anywhere}
+.lista-fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:8px;margin:0;padding:4px;list-style:none}
+.lista-fotos button{position:relative;display:block;width:100%;aspect-ratio:1;padding:0;overflow:hidden;background:#172d39;border:2px solid #c6d5dd}
+.lista-fotos img{display:block;width:100%;height:100%;object-fit:cover}
+.lista-fotos button[aria-current=true]{border-color:#174e6b;outline:2px solid #174e6b;outline-offset:1px}
+.lista-fotos button[data-salvo]::after{content:"✓";position:absolute;right:4px;bottom:4px;padding:1px 5px;background:#285345;color:white;border-radius:4px}
+#modoLocal{background:#e9f0f4;border-left:4px solid #174e6b;border-radius:4px;padding:12px;margin-bottom:15px}
+.legenda{display:flex;gap:7px 16px;flex-wrap:wrap;font-size:13px;color:#405869;margin-top:9px}
+.legenda span::before{content:"";background:var(--cor);display:inline-block;width:.7rem;height:.7rem;border-radius:2px;margin-right:5px}
+progress{accent-color:#216d69;width:min(100%,250px);height:12px;vertical-align:middle}
+:focus-visible{outline:3px solid #157bac;outline-offset:2px}
+@media(max-width:900px){.paineis{grid-template-columns:1fr}}
+</style>
+<h1>Rotulagem da carga</h1>
+<p id="modoLocal" hidden>Abra <strong>abrir_anotador.cmd</strong>, na mesma pasta deste HTML, para iniciar o anotador. Se ele já estiver rodando, <a id="linkAnotador" href="http://127.0.0.1:8765/">abra a página de edição</a>.</p>
+<section id="galeria" hidden>
+  <h2>Imagens de <span id="nomePasta">imgs_parciais</span></h2>
+  <ul id="listaFotos" class="lista-fotos" aria-label="Imagens da pasta"></ul>
+</section>
+<p id="mensagemGaleria" role="status" hidden></p>
+<section id="acoesFoto" hidden>
+  <div class="situacao">
+    <h2 id="nomeFoto"></h2>
+    <button id="salvarFoto" class="principal" disabled>Salvar classificação</button>
+  </div>
+  <div class="linha">
+    <label>ID da passagem <input id="passagem" maxlength="200" autocomplete="off"></label>
+    <span class="passos">Use o mesmo ID nas fotos confirmadas da mesma carreta.</span>
+  </div>
+  <p id="estadoDisco" role="status"></p>
+  <ol class="processo" aria-label="Etapas desta foto">
+    <li id="etapaContorno">1. Delimitar carroceria</li>
+    <li id="etapaAltura">2. Pintar alturas</li>
+    <li id="etapaRevisao">3. Revisar e salvar</li>
+  </ol>
+  <p id="mensagem" role="status"></p>
+  <details>
+    <summary>Fotos de referência e critérios de altura</summary>
+    <p>Use o piso como 0% e a borda interna como 100%. Pinte uma faixa apenas onde a foto sustenta uma estimativa. Cobertura de cana, sombra ou cor, por si só, não indicam altura.</p>
+    <div id="referencias" class="referencias" hidden>
+      <div id="refVazia" hidden>Carreta vazia <img alt="Carreta vazia"></div>
+      <div id="refCheia" hidden>Carreta cheia <img alt="Carreta cheia"></div>
+    </div>
+  </details>
+</section>
+<main id="editor" class="paineis" hidden>
+  <div>
+    <section>
+      <h2>Foto original</h2>
+      <p class="passos">Siga a lateral da cabine até a traseira e volte pela lateral oposta.</p>
+      <div class="linha">
+        <button id="contorno">Marcar contorno interno</button>
+        <button id="cancelar" disabled>Cancelar contorno</button>
+      </div>
+      <canvas id="original" aria-label="Foto para delimitar a carroceria"></canvas>
+    </section>
+    <section>
+      <h2>Pintura na vista retificada</h2>
+      <div class="linha">
+        <label>Pincel <select id="modo">
+          <option value="piso">Piso exposto · 0%</option>
+          <option value="faixa">Cana · faixa de altura</option>
+          <option value="incerto">Cana · altura indeterminada</option>
+          <option value="ilegivel">Região ilegível</option>
+          <option value="fora">Fora da área útil</option>
+          <option value="limpar">Apagar</option>
+        </select></label>
+        <label>Mín. % <input id="minimo" type="number" min="1" max="100" value="30"></label>
+        <label>Máx. % <input id="maximo" type="number" min="1" max="100" value="50"></label>
+        <label>Diâmetro <select id="tamanho"><option>1</option><option selected>3</option><option>5</option></select></label>
+        <button id="desfazer" disabled>Desfazer pintura</button>
+      </div>
+      <canvas id="mapa" width="720" height="180" aria-label="Grade retificada de 6 por 24 para pintar"></canvas>
+      <div class="legenda"><span style="--cor:#2b9eea">Piso</span><span style="--cor:#39d2a0">Faixa de altura</span>
+        <span style="--cor:#ecaa4e">Altura indeterminada</span><span style="--cor:#8e9ca8">Ilegível</span>
+        <span style="--cor:#354350">Fora da área útil</span></div>
+      <div class="linha acoes"><progress id="preenchimento" max="144" value="0" aria-label="Células revisadas"></progress><span id="cobertura"></span></div>
+    </section>
+  </div>
+  <section>
+    <h2>Conferência 3D</h2>
+    <canvas id="vista" width="700" height="460" aria-label="Superfície 3D dos rótulos humanos"></canvas>
+    <div class="linha">
+      <label>Rotação <input id="rotacao" type="range" min="-180" max="180" value="-33"></label>
+      <label>Altura exibida <select id="cenario"><option value="centro">Centro da faixa</option><option value="minimo">Limite inferior</option><option value="maximo">Limite superior</option></select></label>
+    </div>
+    <p id="resumo"></p>
+    <p>Azul indica piso marcado. A superfície verde representa a altura pintada. Âmbar na base indica cana de altura indeterminada e cinza indica área ilegível. Essas áreas aparecem na base só para indicar a posição.</p>
+  </section>
+</main>
+<script>
+"use strict";
+const pacote = /* __PACOTE__ */ null;
+const fotos = pacote?.fotos ?? [];
+const linhas = 6, colunas = 24, total = linhas * colunas;
+const ui = Object.fromEntries(Array.from(document.querySelectorAll("[id]"), el => [el.id, el]));
+const original = ui.original.getContext("2d", {willReadFrequently: true});
+const mapa = ui.mapa.getContext("2d");
+const vista = ui.vista.getContext("2d");
+const cores = {piso:"#2b9eea", faixa:"#39d2a0", incerto:"#ecaa4e", ilegivel:"#8e9ca8", fora:"#354350"};
+const projeto = new Map();
+let foto = null, imagemAtiva = -1, carregamento = 0, textura = null, rascunho = null;
+let pincelada = null, historico = [], quadro = 0;
+const disco = new Map();
+const botoesFotos = [];
+
+function listarFotos() {
+  ui.nomePasta.textContent = pacote?.pasta ?? "imgs_parciais";
+  ui.listaFotos.replaceChildren();
+  for (const [i, item] of fotos.entries()) {
+    const linha = document.createElement("li");
+    const botao = document.createElement("button");
+    const miniatura = document.createElement("img");
+    botao.type = "button";
+    botao.title = item.nome;
+    botao.setAttribute("aria-label", item.nome);
+    miniatura.alt = "";
+    miniatura.loading = "lazy";
+    miniatura.src = item.src;
+    botao.onclick = () => selecionarFoto(i);
+    botao.append(miniatura);
+    botoesFotos.push(botao);
+    marcarSalva(i);
+    linha.append(botao);
+    ui.listaFotos.append(linha);
+  }
+}
+
+function registro() {
+  return projeto.get(fotos[imagemAtiva].nome);
+}
+function informar(texto) {
+  ui.mensagem.textContent = texto;
+}
+function marcarSalva(indice) {
+  const info = disco.get(fotos[indice].nome);
+  botoesFotos[indice].toggleAttribute("data-salvo", !!info.versao && !info.alterado);
+}
+function marcarEdicao(alteraClassificacao=true) {
+  const info = disco.get(fotos[imagemAtiva].nome);
+  info.alterado = true;
+  if (!info.conflito) info.erro = null;
+  if (alteraClassificacao) registro().aprovado = false;
+  marcarSalva(imagemAtiva);
+}
+function mostrarDisco() {
+  const info = disco.get(fotos[imagemAtiva].nome);
+  const estado = ui.estadoDisco;
+  estado.toggleAttribute("data-erro", !!info.erro);
+  estado.textContent = info.erro ?? (info.salvando ? "Salvando na pasta das imagens…" :
+    info.alterado ? "Alterações ainda não salvas." :
+    info.versao ? "Salvo em " + info.arquivo : "Sem classificação salva.");
+}
+async function gravarFoto() {
+  if (ui.salvarFoto.disabled || rascunho || pincelada) return;
+  const indice = imagemAtiva;
+  const item = fotos[indice];
+  const info = disco.get(item.nome);
+  const body = JSON.stringify({...registro(), imagem:item.nome, sha256:item.sha256, versao_disco:info.versao});
+  info.salvando = true;
+  info.erro = null;
+  atualizar();
+  try {
+    const resposta = await fetch("/api/anotacoes", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      signal:AbortSignal.timeout(10000),
+      body
+    });
+    const dados = await resposta.json();
+    if (!resposta.ok) {
+      info.conflito = resposta.status === 409;
+      throw new Error(dados.erro);
+    }
+    info.arquivo = dados.arquivo;
+    info.versao = dados.versao;
+    info.alterado = false;
+    marcarSalva(indice);
+  } catch (erro) {
+    info.erro = "Falha ao salvar no disco: " + erro.message;
+  } finally {
+    info.salvando = false;
+    if (indice === imagemAtiva) atualizar();
+  }
+}
+async function iniciar() {
+  if (!pacote?.salvarNoDisco) {
+    ui.modoLocal.hidden = false;
+    const testeServidor = new Image();
+    testeServidor.onload = () => window.location.replace(ui.linkAnotador.href);
+    testeServidor.src = new URL("foto/0", ui.linkAnotador.href);
+    return;
+  }
+  ui.mensagemGaleria.hidden = false;
+  if (!fotos.length) {
+    ui.mensagemGaleria.textContent = "Nenhuma imagem encontrada na pasta.";
+    return;
+  }
+  ui.mensagemGaleria.textContent = "Carregando as imagens e classificações…";
+  try {
+    const resposta = await fetch("/api/anotacoes", {signal:AbortSignal.timeout(10000)});
+    if (!resposta.ok) throw new Error();
+    const dados = await resposta.json();
+    for (const f of fotos) {
+      const salvo = dados.anotacoes[f.nome];
+      const erro = dados.conflitos[f.nome];
+      disco.set(f.nome, {
+        arquivo:dados.arquivos[f.nome], versao:salvo?.versao ?? null, erro,
+        conflito:!!erro, salvando:false, alterado:false
+      });
+      projeto.set(f.nome, salvo?.dados ?? {passagem:"", cantos:null, celulas:Array(total).fill(null), aprovado:false});
+    }
+    listarFotos();
+    ui.galeria.hidden = false;
+    ui.mensagemGaleria.hidden = true;
+  } catch {
+    ui.mensagemGaleria.textContent = "Não foi possível abrir as classificações da pasta. Reinicie o anotador e recarregue a página.";
+  }
+}
+function cruz(a,b,c) {
+  return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+}
+function contornoValido(p) {
+  if (!Array.isArray(p) || p.length !== 4 || !p.every(coordenadaValida)) return false;
+  const giros = p.map((a,i) => cruz(a,p[(i+1)%4],p[(i+2)%4]));
+  return giros.every(v=>v>1e-6) || giros.every(v=>v< -1e-6);
+}
+function coordenadaValida(p) {
+  return Array.isArray(p) && p.length === 2 && p.every(v=>Number.isFinite(v)&&v>=0&&v<=1);
+}
+function projetor(p) {
+  const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]] = p;
+  const ax=x1-x2, bx=x3-x2, cx=x0-x1+x2-x3;
+  const ay=y1-y2, by=y3-y2, cy=y0-y1+y2-y3;
+  const d=ax*by-bx*ay, g=(cx*by-bx*cy)/d, h=(ax*cy-cx*ay)/d;
+  return (u,v) => {
+    const s=1+g*u+h*v;
+    return [(x0+(x1-x0+g*x1)*u+(x3-x0+h*x3)*v)/s,
+      (y0+(y1-y0+g*y1)*u+(y3-y0+h*y3)*v)/s];
+  };
+}
+function caminho(ctx,pontos,contorno,cor,fechar=true) {
+  if (!pontos.length) return;
+  ctx.beginPath();
+  ctx.moveTo(...pontos[0]);
+  pontos.slice(1).forEach(p=>ctx.lineTo(...p));
+  if (fechar) ctx.closePath();
+  if (cor) { ctx.fillStyle=cor; ctx.fill(); }
+  ctx.strokeStyle=contorno; ctx.stroke();
+}
+function desenharOriginal() {
+  const {width:w,height:h}=ui.original;
+  original.clearRect(0,0,w,h);
+  if (!foto) return;
+  original.drawImage(foto,0,0,w,h);
+  const p=rascunho ?? registro().cantos ?? [];
+  const pixels=p.map(([x,y])=>[x*w,y*h]);
+  original.lineWidth=3;
+  caminho(original,pixels,"#ffdf64",null,p.length===4);
+  original.font="bold 20px system-ui";
+  pixels.forEach(([x,y],i)=>{
+    original.fillStyle="#162430"; original.fillRect(x-11,y-13,23,25);
+    original.fillStyle="#ffdf64"; original.fillText(i+1,x-6,y+7);
+  });
+}
+function atualizarTextura() {
+  textura=null;
+  if (!foto || !registro().cantos) return;
+  original.drawImage(foto,0,0,ui.original.width,ui.original.height);
+  const w=ui.original.width,h=ui.original.height;
+  const source=original.getImageData(0,0,w,h).data;
+  const destino=mapa.createImageData(ui.mapa.width,ui.mapa.height);
+  const proj=projetor(registro().cantos);
+  for (let y=0;y<destino.height;y++) for (let x=0;x<destino.width;x++) {
+    const [u,v]=proj((x+.5)/destino.width,(y+.5)/destino.height);
+    const sx=Math.max(0,Math.min(w-1,Math.floor(u*w)));
+    const sy=Math.max(0,Math.min(h-1,Math.floor(v*h)));
+    const j=(sy*w+sx)*4, k=(y*destino.width+x)*4;
+    destino.data.set(source.subarray(j,j+4),k);
+  }
+  textura=destino;
+}
+function desenharMapa() {
+  const {width:w,height:h}=ui.mapa;
+  mapa.clearRect(0,0,w,h);
+  if (!textura) return;
+  mapa.putImageData(textura,0,0);
+  const dx=w/colunas,dy=h/linhas;
+  registro().celulas.forEach((c,i)=>{
+    if (!c) return;
+    const x=(i%colunas)*dx,y=Math.floor(i/colunas)*dy;
+    mapa.fillStyle=cores[c.tipo]+"94"; mapa.fillRect(x,y,dx,dy);
+    if (c.tipo==="faixa" || c.tipo==="piso") {
+      mapa.font="bold 9px system-ui"; mapa.fillStyle="#102030";
+      mapa.fillText(c.tipo==="piso"?"0":c.minimo+"–"+c.maximo,x+2,y+17,dx-3);
+    }
+  });
+  mapa.beginPath();
+  for(let i=1;i<colunas;i++){mapa.moveTo(i*dx,0);mapa.lineTo(i*dx,h);}
+  for(let i=1;i<linhas;i++){mapa.moveTo(0,i*dy);mapa.lineTo(w,i*dy);}
+  mapa.strokeStyle="#ffffff84"; mapa.stroke();
+}
+function altura(c,cenario) {
+  if (!c || (c.tipo!=="piso" && c.tipo!=="faixa")) return null;
+  if (cenario==="minimo") return c.minimo;
+  if (cenario==="maximo") return c.maximo;
+  return (c.minimo+c.maximo)/2;
+}
+function desenhar3d() {
+  const {width:w,height:h}=ui.vista;
+  vista.clearRect(0,0,w,h);
+  if (!foto || !registro().cantos) {
+    ui.resumo.textContent="Marque o contorno e pinte uma área para montar a superfície.";
+    return;
+  }
+  const celulas=registro().celulas;
+  const a=Number(ui.rotacao.value)*Math.PI/180;
+  const proj=([u,v,z])=>{
+    const x=(u-.5)*480,y=(v-.5)*177;
+    const d=x*Math.sin(a)+y*Math.cos(a);
+    return [w/2+x*Math.cos(a)-y*Math.sin(a),h*.58+d*.57-z*1.32,d];
+  };
+  const borda=z=>[[0,0,z],[1,0,z],[1,1,z],[0,1,z]].map(proj).map(p=>p.slice(0,2));
+  vista.lineWidth=1;
+  caminho(vista,borda(0),"#7a9eaa","#263f4e");
+  const faces=[];
+  const face=(vertices,cor)=>{
+    const p=vertices.map(proj);
+    faces.push({p:p.map(v=>v.slice(0,2)),d:p.reduce((s,v)=>s+v[2],0)/p.length,cor});
+  };
+  let alturas=0, nulos=0;
+  celulas.forEach((c,i)=>{
+    if(!c || c.tipo==="fora") return;
+    const z=altura(c,ui.cenario.value),x=i%colunas,y=Math.floor(i/colunas);
+    const xa=x/colunas,xb=(x+1)/colunas,ya=y/linhas,yb=(y+1)/linhas;
+    if(z===null) nulos++; else alturas++;
+    const zTopo=z??0;
+    if(zTopo>0) {
+      const lados=[[x,y-1,xa,ya,xb,ya],[x+1,y,xb,ya,xb,yb],[x,y+1,xb,yb,xa,yb],[x-1,y,xa,yb,xa,ya]];
+      for(const [nx,ny,ex,ey,fx,fy] of lados){
+        const zViz=nx>=0&&nx<colunas&&ny>=0&&ny<linhas?altura(celulas[ny*colunas+nx],ui.cenario.value)??0:0;
+        if(zViz<zTopo) face([[ex,ey,zViz],[fx,fy,zViz],[fx,fy,zTopo],[ex,ey,zTopo]],"#228a74");
+      }
+    }
+    face([[xa,ya,zTopo],[xb,ya,zTopo],[xb,yb,zTopo],[xa,yb,zTopo]],cores[c.tipo]);
+  });
+  faces.sort((a,b)=>a.d-b.d).forEach(f=>caminho(vista,f.p,"#254756",f.cor));
+  vista.setLineDash([5,5]); caminho(vista,borda(100),"#9ab8c6",null); vista.setLineDash([]);
+  ui.resumo.textContent=alturas+" células com altura anotada · "+nulos+" áreas de altura desconhecida. Escala vertical de 0 a 100% da parede.";
+}
+function atualizar(texto) {
+  const r=registro();
+  const marcadas=r.celulas.filter(Boolean).length;
+  ui.cobertura.textContent=marcadas+" de "+total+" células revisadas";
+  ui.preenchimento.value=marcadas;
+  const etapa=!r.cantos?"etapaContorno":marcadas<total?"etapaAltura":"etapaRevisao";
+  for (const id of ["etapaContorno","etapaAltura","etapaRevisao"]) {
+    if (etapa===id) ui[id].setAttribute("aria-current","step");
+    else ui[id].removeAttribute("aria-current");
+  }
+  const info = disco.get(fotos[imagemAtiva].nome);
+  const editando = !foto || info.salvando || !!rascunho || !!pincelada;
+  ui.salvarFoto.disabled=editando||!r.cantos||info.conflito;
+  ui.passagem.disabled=info.salvando||info.conflito;
+  ui.contorno.disabled=editando;
+  ui.cancelar.disabled=!rascunho;
+  ui.desfazer.disabled=editando||!historico.length;
+  ui.minimo.disabled=ui.maximo.disabled=ui.modo.value!=="faixa";
+  desenharOriginal(); desenharMapa(); desenhar3d();
+  mostrarDisco();
+  if(texto) informar(texto);
+}
+function carregarFoto() {
+  const id=++carregamento;
+  const item=fotos[imagemAtiva];
+  botoesFotos.forEach((botao,i)=>botao.setAttribute("aria-current",String(i===imagemAtiva)));
+  ui.nomeFoto.textContent=item.nome;
+  ui.passagem.value=registro().passagem ?? "";
+  foto=null; textura=null; rascunho=null; historico=[];
+  atualizar("Carregando foto…");
+  const imagem=new Image();
+  imagem.onload=()=>{
+    if(id!==carregamento) return;
+    foto=imagem;
+    const escala=Math.min(1,1350/imagem.naturalWidth,900/imagem.naturalHeight);
+    ui.original.width=Math.max(1,Math.round(imagem.naturalWidth*escala));
+    ui.original.height=Math.max(1,Math.round(imagem.naturalHeight*escala));
+    atualizarTextura();
+    atualizar(registro().cantos?"Escolha o pincel e arraste sobre a vista retificada.":"Marque o contorno interno da carroceria nesta foto.");
+  };
+  imagem.onerror=()=>{if(id===carregamento) informar("Não foi possível abrir "+item.nome+".");};
+  imagem.src=item.src;
+}
+function posicao(e,canvas) {
+  const r=canvas.getBoundingClientRect(), clamp=v=>Math.max(0,Math.min(.999999,v));
+  return [clamp((e.clientX-r.left)/r.width),clamp((e.clientY-r.top)/r.height)];
+}
+const cantosOrdem=["Cabine, primeira lateral.","Traseira, mesma lateral.","Traseira, lateral oposta.","Cabine, lateral oposta."];
+function confirmarContorno() {
+  return !registro().celulas.some(Boolean)||confirm("Alterar o contorno apaga a pintura desta foto. Continuar?");
+}
+function gravarContorno(cantos) {
+  const r=registro();
+  r.cantos=cantos.map(p=>[...p]); r.celulas=Array(total).fill(null);
+  rascunho=null; historico=[]; marcarEdicao(); atualizarTextura();
+  atualizar("Contorno definido. Pinte a carga na vista retificada.");
+}
+ui.contorno.onclick=()=>{
+  if(!confirmarContorno()) return;
+  rascunho=[]; atualizar(cantosOrdem[0]);
+};
+ui.cancelar.onclick=()=>{rascunho=null; atualizar("Marcação cancelada.");};
+ui.original.onclick=e=>{
+  if(!rascunho) return;
+  rascunho.push(posicao(e,ui.original));
+  if(rascunho.length<4) return atualizar(cantosOrdem[rascunho.length]);
+  if(!contornoValido(rascunho)){rascunho=[]; return atualizar("Contorno inválido. Recomece pelo canto junto à cabine.");}
+  gravarContorno(rascunho);
+};
+function rotulo() {
+  const tipo=ui.modo.value;
+  if(tipo==="limpar") return null;
+  if(tipo==="piso") return {tipo,minimo:0,maximo:0};
+  if(tipo!=="faixa") return {tipo};
+  const minimo=ui.minimo.valueAsNumber,maximo=ui.maximo.valueAsNumber;
+  if(!Number.isInteger(minimo)||!Number.isInteger(maximo)||minimo<1||maximo>100||minimo>maximo) {
+    throw new Error("Use números inteiros de 1 a 100, com o mínimo menor ou igual ao máximo.");
+  }
+  return {tipo,minimo,maximo};
+}
+function celula(e) {
+  const [u,v]=posicao(e,ui.mapa);
+  return [Math.floor(u*colunas),Math.floor(v*linhas)];
+}
+function pincelar(destino) {
+  const {origem,antes,rotulo,raio}=pincelada;
+  const celulas=registro().celulas;
+  const passos=Math.max(1,Math.abs(destino[0]-origem[0]),Math.abs(destino[1]-origem[1]));
+  for(let t=0;t<=passos;t++) {
+    const [x,y]=origem.map((v,i)=>Math.round(v+(destino[i]-v)*t/passos));
+    for(let j=Math.max(0,y-raio);j<=Math.min(linhas-1,y+raio);j++) {
+      for(let i=Math.max(0,x-raio);i<=Math.min(colunas-1,x+raio);i++) {
+        const indice=j*colunas+i;
+        if(!antes.has(indice)) antes.set(indice,celulas[indice]);
+        celulas[indice]=rotulo;
+      }
+    }
+  }
+  pincelada.origem=destino;
+  if(!quadro) quadro=requestAnimationFrame(()=>{quadro=0;desenharMapa();desenhar3d();});
+}
+ui.mapa.onpointerdown=e=>{
+  if(!foto||!textura||disco.get(fotos[imagemAtiva].nome).salvando||rascunho||pincelada||e.button!==0) return;
+  try {
+    pincelada={origem:celula(e), antes:new Map(), rotulo:rotulo(), raio:(Number(ui.tamanho.value)-1)/2, id:e.pointerId};
+    ui.mapa.setPointerCapture(e.pointerId); pincelar(pincelada.origem);
+    ui.salvarFoto.disabled=true;
+  } catch(erro) { pincelada=null; informar(erro.message); }
+};
+ui.mapa.onpointermove=e=>{if(pincelada?.id===e.pointerId) pincelar(celula(e));};
+function fimPincel(e) {
+  if(pincelada?.id!==e.pointerId) return;
+  if(e.type==="pointerup") pincelar(celula(e));
+  historico.push(pincelada.antes); pincelada=null; marcarEdicao(); atualizar();
+}
+ui.mapa.onpointerup=ui.mapa.onpointercancel=ui.mapa.onlostpointercapture=fimPincel;
+ui.desfazer.onclick=()=>{
+  for(const [i,valor] of historico.pop()) registro().celulas[i]=valor;
+  marcarEdicao(); atualizar();
+};
+ui.modo.onchange=()=>atualizar();
+ui.rotacao.oninput=ui.cenario.onchange=desenhar3d;
+function selecionarFoto(indice) {
+  if (indice<0||indice>=fotos.length||indice===imagemAtiva) return;
+  if(pincelada||(rascunho&&!confirm("Cancelar o contorno em andamento?"))){
+    return;
+  }
+  imagemAtiva=indice;
+  ui.acoesFoto.hidden=false;
+  ui.editor.hidden=false;
+  carregarFoto();
+}
+ui.salvarFoto.onclick=gravarFoto;
+ui.passagem.oninput=()=>{
+  const passagem=ui.passagem.value.trim();
+  if(passagem===registro().passagem) return;
+  registro().passagem=passagem;
+  marcarEdicao(false);
+  mostrarDisco();
+};
+window.addEventListener("beforeunload", evento=>{
+  if (rascunho?.length || pincelada || [...disco.values()].some(info=>info.alterado||info.salvando)) {
+    evento.preventDefault();
+    evento.returnValue = true;
+  }
+});
+for (const [tipo, elemento] of [["vazia", ui.refVazia], ["cheia", ui.refCheia]]) {
+  const origem = pacote?.referencias?.[tipo];
+  if (!origem?.src) continue;
+  elemento.querySelector("img").src = origem.src;
+  elemento.hidden = false;
+  ui.referencias.hidden = false;
+}
+iniciar();
+</script>
+</html>
