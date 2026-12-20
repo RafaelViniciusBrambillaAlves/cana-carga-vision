@@ -1,0 +1,29 @@
+# Ambiente Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Pesos originais do Qwen
+pesos_4b/
+
+# Cache de características visuais
+fine_tuning/cache_visao_4b/
+
+# Fotografias e anotações locais
+/dataset/
+/exemplos/
+/imgs_parciais/
+/novas_imagens/
+
+# Resultados com imagens incorporadas ou anotações de referência
+fine_tuning/execucoes*/**/comparacao_3d.html
+fine_tuning/execucoes*/**/localizacao.html
+fine_tuning/execucoes*/**/avaliacao.json
+
+# Arquivos gerados pelo anotador
+rotulagem_carga/classificar_carga.html
+
+# Arquivos do sistema
+Thumbs.db
+desktop.ini
+.DS_Store
