@@ -1,0 +1,15 @@
+{
+  "grades_distintas": 8,
+  "total_fotos": 9,
+  "classes_previstas": {
+    "C": 21,
+    "D": 637,
+    "F": 230,
+    "A": 236,
+    "B": 172
+  },
+  "acertos": 1007,
+  "total_celulas_anotadas": 1296,
+  "classe_majoritaria_no_treino": "A",
+  "acertos_previsao_constante": 446
+}
