@@ -1,0 +1,218 @@
+{
+  "fotos_treino": [
+    "1d4e4f0c-ae5c-573d-a41e-3e0898c416c4.png",
+    "24414471-fa4d-5fe7-bb42-595a1aa48b5d.png",
+    "2cc26122-565e-5a15-b7cc-b291c4befcd1.png",
+    "467cfead-4441-5747-9b37-95e9d7112ce5.png",
+    "50754d2e-1f19-5823-9865-df140b1125e0.png",
+    "5ff0bcb2-fce1-5e8a-8d2a-4cdca670a2a1.png",
+    "6a743edf-d031-5b1c-a9db-48d07972179f.png",
+    "7d7313af-35f1-5021-a88c-3f7ac94d5493.png",
+    "89cf4214-3bdf-5236-ada8-2ccb76e48264.png",
+    "8b3a4369-36fe-5506-8b05-592f996b12e7.png",
+    "8d38d546-b809-554a-be3c-d27621b56361.png",
+    "b2d647b9-1c36-57e4-a9a4-f62ee9239b28.png",
+    "b76a24a6-56a6-5a5a-b019-6331c413c837.png",
+    "bf94e7e6-5b11-5d9f-8239-cd6677fb4f27.png",
+    "d4359cc4-a4b8-5086-a78b-acab1fce80f8.png",
+    "dac15d81-6396-59b2-821c-a956624a8c4a.png",
+    "e2cada87-4a49-5ea5-9577-f7c7aa5b2d74.png",
+    "e40a7395-71db-53ea-9e23-f31c91bc2e98.png",
+    "e72e5a0d-e523-50a9-8d41-002a53ca547b.png",
+    "ed16c8bd-fbe8-584d-8997-032afc9c345a.png",
+    "f06b6b28-2d72-5fcc-b2fc-9cc3190719f6.png",
+    "f4c3a4eb-73a5-512b-a225-7998d70ca9d4.png",
+    "f9a49e43-167d-5aeb-a25c-5f7985f4f4e3.png",
+    "image1.png",
+    "image2.png",
+    "madrugada_000120s.jpg",
+    "madrugada_000380s.jpg",
+    "madrugada_000540s.jpg",
+    "madrugada_000560s.jpg",
+    "madrugada_000840s.jpg",
+    "madrugada_001000s.jpg",
+    "madrugada_001040s.jpg",
+    "madrugada_001060s.jpg",
+    "madrugada_001340s.jpg",
+    "madrugada_001480s.jpg",
+    "manha_021680s.jpg",
+    "manha_022180s.jpg",
+    "manha_022580s.jpg",
+    "manha_022720s.jpg",
+    "manha_022880s.jpg",
+    "manha_022980s.jpg",
+    "manha_023020s.jpg",
+    "manha_023080s.jpg",
+    "manha_023100s.jpg"
+  ],
+  "fotos_teste": [
+    "0e6c573e-82e1-5a06-8b78-070b7aae2769.png",
+    "1806574f-ab61-5cdb-8104-3cec98a249c3.png",
+    "2abde085-0aae-57f4-bdf0-93a2ca012287.png",
+    "42b23508-8232-5520-92d4-d8f0a5916d57.png",
+    "52864c64-f137-541a-856b-efaf35b26ca5.png",
+    "73e15559-972c-5705-9f38-0a6cfa2af59c.png",
+    "86b6b181-1cbf-5dce-9904-54393dde9c5d.png",
+    "9a2ed770-ffd3-556f-810c-6de5f349cbf3.png",
+    "9d427298-b3fd-5858-9c4d-604f6a714abc.png",
+    "a711094b-d995-541a-ae69-944fc4a8236c.png",
+    "e6074a41-f242-5917-82d8-adaeca8e8d2a.png",
+    "f2600312-4d7c-5fd9-80b8-44e87bda839f.png",
+    "f44b2626-a227-5673-836d-21248fe8850d.png",
+    "madrugada_000580s.jpg"
+  ],
+  "espacial": {
+    "acertos": 1597,
+    "total": 2016,
+    "acuracia": 0.7921626984126984,
+    "por_classe": {
+      "A": {
+        "acertos": 597,
+        "total": 770
+      },
+      "B": {
+        "acertos": 543,
+        "total": 652
+      },
+      "C": {
+        "acertos": 11,
+        "total": 55
+      },
+      "D": {
+        "acertos": 144,
+        "total": 144
+      },
+      "E": {
+        "acertos": 0,
+        "total": 17
+      },
+      "F": {
+        "acertos": 302,
+        "total": 378
+      }
+    },
+    "erro_altura_pp": 2.791194840461643,
+    "erro_fora_da_faixa_pp": 1.1440257976917856,
+    "cobertura_altura": 0.9086983343615053
+  },
+  "qlora": {
+    "acertos": 1201,
+    "total": 2016,
+    "acuracia": 0.595734126984127,
+    "por_classe": {
+      "A": {
+        "acertos": 658,
+        "total": 770
+      },
+      "B": {
+        "acertos": 299,
+        "total": 652
+      },
+      "C": {
+        "acertos": 0,
+        "total": 55
+      },
+      "D": {
+        "acertos": 0,
+        "total": 144
+      },
+      "E": {
+        "acertos": 0,
+        "total": 17
+      },
+      "F": {
+        "acertos": 244,
+        "total": 378
+      }
+    },
+    "erro_altura_pp": 12.548188874514878,
+    "erro_fora_da_faixa_pp": 10.049805950840879,
+    "cobertura_altura": 0.9537322640345466
+  },
+  "perdas_treino": [
+    0.0026884455741806464,
+    0.0025512548322281377,
+    0.002090801103887233,
+    0.001861496680331501,
+    0.002236731138757684,
+    0.002011888750447807,
+    0.002130081919445233,
+    0.0020517084895717826,
+    0.002086062963247638,
+    0.0024014366658362137,
+    0.0020864953932521694,
+    0.0021678589374377307,
+    0.0019023615565277976,
+    0.0019933346299115906,
+    0.0019779110999396917,
+    0.0018841630715707486,
+    0.002183802478777414,
+    0.001818805684293197,
+    0.0021074773553250866,
+    0.0018167733294169673,
+    0.0018862108541229231,
+    0.0019515836188061671,
+    0.002011952768291601,
+    0.0024636771466413684,
+    0.002496094334426082,
+    0.0028055360519581222,
+    0.0021870914232832465,
+    0.0018748119685121558,
+    0.0018067641120234673,
+    0.001947381263810464,
+    0.00194355643841184,
+    0.0019677851021035826,
+    0.0021716480339157647,
+    0.002027636004971679,
+    0.0018676800854419444,
+    0.0020272652988999403,
+    0.001938175619050691,
+    0.0019437064342624085,
+    0.001924755078190091,
+    0.001809756975324655
+  ],
+  "focar_piso_e_altura": false,
+  "ajuste_altura": "C:\\Users\\rafae\\OneDrive\\Documentos\\experimento-carga-local-IA\\fine_tuning\\execucoes_espaciais_4b\\20261227-233331-879887\\classificador.pt",
+  "comparacao_altura": {
+    "antes": {
+      "B": {
+        "com_altura": 640,
+        "abaixo_da_faixa": 194,
+        "erro_medio_pp": 4.91,
+        "erro_fora_da_faixa_pp": 1.57
+      },
+      "C": {
+        "com_altura": 52,
+        "abaixo_da_faixa": 44,
+        "erro_medio_pp": 12.75,
+        "erro_fora_da_faixa_pp": 8.03
+      },
+      "D": {
+        "com_altura": 144,
+        "abaixo_da_faixa": 0,
+        "erro_medio_pp": 0.58,
+        "erro_fora_da_faixa_pp": 0.0
+      }
+    },
+    "depois": {
+      "B": {
+        "com_altura": 640,
+        "abaixo_da_faixa": 190,
+        "erro_medio_pp": 4.8,
+        "erro_fora_da_faixa_pp": 1.5
+      },
+      "C": {
+        "com_altura": 52,
+        "abaixo_da_faixa": 41,
+        "erro_medio_pp": 11.89,
+        "erro_fora_da_faixa_pp": 7.1
+      },
+      "D": {
+        "com_altura": 144,
+        "abaixo_da_faixa": 0,
+        "erro_medio_pp": 0.48,
+        "erro_fora_da_faixa_pp": 0.0
+      }
+    }
+  }
+}
