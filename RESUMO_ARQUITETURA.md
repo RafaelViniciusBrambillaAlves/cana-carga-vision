@@ -1,29 +1,52 @@
-Sim, utilizamos o Qwen3-VL-4B no modelo campeão. Porém, **aproveitamos especificamente sua capacidade de visão e desenvolvemos uma rede neural própria para estimar a carga de cana.**
+Utilizamos o encoder visual do Qwen3-VL-4B como extrator de
+características e desenvolvemos **duas redes neurais próprias**.
+Uma localiza os quatro cantos da carroceria e a outra estima
+a distribuição da carga de cana.
 
 Essa técnica é chamada de **aprendizado por transferência com extração de características e encoder congelado**.
 
 ## 1. O que exatamente criamos?
 
-O nosso modelo campeão é composto por duas redes neurais.
+O modelo integrado é composto por três redes neurais,
+com duas delas treinadas neste projeto.
 
 | Componente | Origem | Treinamos? |
 |---|---|---|
-| Encoder visual do Qwen3-VL-4B | Qwen | Não |
-| Classificador espacial | Desenvolvido por nós em PyTorch | Sim |
+| Encoder visual do Qwen3-VL-4B | Qwen | Congelamos os pesos originais |
+| Localizador da carroceria | Desenvolvido por nós em PyTorch | Sim, 80 épocas |
+| Classificador espacial de carga | Desenvolvido por nós em PyTorch | Sim, 40 épocas |
 
 A arquitetura funciona assim:
 
 ```mermaid
 flowchart TD
     A[Fotografia da carroceria] --> B[Encoder visual do Qwen 4B]
-    B --> C[Características visuais]
-    C --> D[Nossa rede neural espacial]
-    D --> E[Estimativa de carga em 144 células]
+    B --> C[Mapa visual original]
+    C --> D[Nossa rede localizadora]
+    D --> E[Quatro cantos previstos]
+    E --> F[Correção de perspectiva e grade]
+    A --> F
+    F --> G[Vista retificada]
+    G --> H[Mesmo encoder visual Qwen 4B]
+    H --> I[Mapa visual retificado]
+    C --> J[Características por célula]
+    E --> J
+    I --> J
+    J --> K[Nossa rede espacial de carga]
+    K --> L[Estimativa de carga em 144 células]
     style B fill:#dbeafe,stroke:#2563eb,color:#111
+    style H fill:#dbeafe,stroke:#2563eb,color:#111
     style D fill:#dcfce7,stroke:#16a34a,color:#111
+    style K fill:#dcfce7,stroke:#16a34a,color:#111
 ```
 
-O componente azul aproveita o conhecimento visual do Qwen. O componente verde foi construído e treinado especificamente para nosso problema.
+Os componentes azuis representam duas chamadas ao mesmo encoder.
+Os componentes verdes representam as duas redes próprias treinadas.
+
+O localizador produz quatro coordenadas que a etapa de estimativa
+de carga utiliza para determinar onde está a carroceria.
+Com cantos fornecidos manualmente, podemos utilizar diretamente
+o classificador espacial, como no experimento de referência.
 
 ## 2. O que aproveitamos do Qwen?
 
@@ -45,13 +68,16 @@ Em um exemplo didático:
 
 Na implementação real, temos **2.560 características por posição do mapa visual**. As características são aprendidas pelo Qwen e possuem representações muito mais complexas.
 
-Aproveitamos essas informações como entrada para nossa própria rede.
+Aproveitamos essas informações como entrada tanto para a rede
+localizadora quanto para a rede de carga. O encoder é carregado
+uma única vez e seus pesos permanecem congelados.
 
-## 3. Como construímos nossa rede neural?
+## 3. Como construímos nossa rede neural de carga?
 
 Utilizamos a biblioteca **PyTorch**, que permite criar, combinar e treinar camadas de redes neurais.
 
-Nossa rede é uma arquitetura convolucional com aproximadamente **585 mil parâmetros treináveis**.
+O `ClassificadorEspacial` é uma arquitetura convolucional com
+aproximadamente **585 mil parâmetros treináveis**.
 
 Ela recebe características de duas imagens.
 
@@ -84,6 +110,51 @@ A célula central pode estar escura devido a uma sombra. A rede consegue conside
 
 Essa é uma das razões pelas quais utilizamos **convoluções espaciais**.
 
+### 3.1. Como nossa segunda rede encontra os cantos?
+
+O `LocalizadorCarroceria` é uma rede convolucional com aproximadamente
+189 mil parâmetros treináveis. Ele utiliza o mapa visual extraído
+pelo Qwen da foto original.
+
+```mermaid
+flowchart LR
+    A[Mapa Qwen: 2560 características] --> B[Interpolação para 28 × 48]
+    B --> C[Projeção para 48 canais]
+    C --> D[Adicionar coordenadas X e Y]
+    D --> E[Convoluções espaciais]
+    E --> F[Quatro mapas de probabilidade]
+    F --> G[Quatro pares de coordenadas X e Y]
+```
+
+Cada mapa indica as posições mais prováveis de um dos quatro
+cantos. A rede calcula a média ponderada das coordenadas de cada
+mapa para produzir quatro pontos contínuos, normalizados entre zero e um.
+
+### 3.2. Como a rede de carga utiliza os cantos?
+
+A rede de carga depende diretamente da localização produzida
+pela rede de cantos por meio da preparação de sua entrada.
+
+1. O encoder processa a foto original.
+2. A rede localizadora prevê os quatro cantos.
+3. O OpenCV corrige a perspectiva, criando uma vista de 1.152 × 288
+   pixels.
+4. O mesmo encoder processa a vista retificada.
+5. Os cantos permitem projetar a grade de 6 × 24 células sobre a foto
+   original e amostrar características nos dois mapas visuais.
+6. Para cada célula, o código concatena 2.560 características da
+   foto original e 2.560 da vista retificada.
+7. A rede de carga recebe essas 5.120 características por célula,
+   além do contexto global das duas vistas, e prevê a carga.
+
+O mapa visual original é reaproveitado na etapa de carga.
+Assim, a localização e a estimativa utilizam o mesmo encoder.
+
+Um erro nos cantos pode deslocar a grade ou prejudicar a retificação.
+Isso afeta as características que chegam à rede de carga e pode
+alterar suas previsões. Caso os quatro pontos formem um contorno
+geometricamente inválido, o sistema interrompe a estimativa de carga.
+
 ## 4. O que nossa rede aprende a prever?
 
 Desenvolvemos a arquitetura para responder três perguntas sobre cada célula.
@@ -111,11 +182,12 @@ Isso combina dois tipos de aprendizado de máquina.
 - **Classificação**, para identificar visibilidade e presença de cana.
 - **Regressão**, para estimar o valor contínuo da altura.
 
-## 5. Como treinamos essa rede?
+## 5. Como treinamos as duas redes?
 
 Utilizamos 30 fotografias anotadas, cada uma com 144 células possíveis.
 
-Durante o treinamento:
+Primeiro treinamos a rede de carga, utilizando cantos anotados
+manualmente.
 
 1. O Qwen extrai as características visuais da fotografia.
 2. Nossa rede utiliza essas características para prever as alturas.
@@ -126,6 +198,23 @@ Durante o treinamento:
 Repetimos o processo durante 40 épocas, mantendo os pesos originais do Qwen congelados.
 
 **Todo o aprendizado específico sobre a altura da cana acontece nos parâmetros da rede que desenvolvemos.**
+
+Depois treinamos a rede localizadora separadamente.
+
+1. O encoder congelado extrai características da fotografia original.
+2. O localizador prevê os quatro cantos.
+3. Comparamos os cantos previstos com os anotados.
+4. Atualizamos os parâmetros do localizador durante 80 épocas.
+
+Durante essa segunda etapa, a rede de carga permanece com os
+pesos obtidos nas 40 épocas anteriores. Ao final, reunimos as duas
+redes treinadas no checkpoint `modelo_final.pt`.
+
+| Arquivo | Pesos armazenados |
+|---|---|
+| `pesos_4b/` | Encoder visual pré-treinado do Qwen |
+| `classificador.pt` | Rede espacial de carga |
+| `modelo_final.pt` | Rede localizadora e rede espacial de carga |
 
 ## 6. Quais bibliotecas utilizamos?
 
@@ -138,7 +227,13 @@ Repetimos o processo durante 40 épocas, mantendo os pesos originais do Qwen con
 | Pillow | Processamento das imagens |
 | Safetensors | Carregamento dos pesos originais |
 
-Nossa arquitetura está implementada no arquivo [treinar_espacial_4b.py](fine_tuning/treinar_espacial_4b.py), na classe `ClassificadorEspacial`.
+As duas redes estão implementadas nos seguintes arquivos.
+
+- [treinar_espacial_4b.py](fine_tuning/treinar_espacial_4b.py),
+  classe `ClassificadorEspacial`.
+- [treinar_localizador_4b.py](fine_tuning/treinar_localizador_4b.py),
+  classe `LocalizadorCarroceria` e função `prever_foto`, responsável
+  pela integração.
 
 ## 7. Qual é a diferença para o QLoRA?
 
@@ -151,10 +246,24 @@ Nossa arquitetura está implementada no arquivo [treinar_espacial_4b.py](fine_tu
 
 O QLoRA foi um experimento independente. O modelo campeão foi treinado sem utilizar seus adaptadores.
 
+Nas mesmas nove fotos anotadas, comparamos a rede de carga
+utilizando cantos manuais e cantos automáticos.
+
+| Configuração | Acurácia | Erro médio de altura |
+|---|---:|---:|
+| Rede espacial com cantos anotados | 95,52% | 1,59 pp |
+| Rede espacial com localizador automático | 95,83% | 1,88 pp |
+
+O localizador apresentou erro médio de 9,77 pixels por canto
+e IoU médio de 93,57% nos contornos da carroceria.
+
 ## 8. Como podemos chamar nosso modelo?
 
 Tecnicamente, podemos descrevê-lo como:
 
-**Modelo híbrido de visão computacional, composto pelo encoder visual pré-treinado do Qwen3-VL-4B e uma rede neural convolucional espacial personalizada, treinada de forma supervisionada para estimar alturas de carga.**
+**Modelo híbrido de visão computacional composto pelo encoder visual
+congelado do Qwen3-VL-4B e duas redes neurais convolucionais próprias,
+treinadas de forma supervisionada para localizar a carroceria e
+estimar espacialmente a altura da carga de cana.**
 
 Desenvolvemos uma arquitetura especializada que aproveita o conhecimento visual de um modelo de grande porte e aprende a resolver um problema muito específico utilizando nossas próprias anotações.

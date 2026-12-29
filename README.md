@@ -3,6 +3,58 @@
 Projeto experimental de visão computacional para estimar a altura e a distribuição
 da cana na carroceria de caminhões a partir de fotografias.
 
+## Resultados de 29/12/2026
+
+Nas 14 fotos avaliadas, o **Qwen3-VL-4B com classificador espacial**
+acertou 1.597 das 2.016 células. O modelo acertou todas as 144 células
+de carga alta e 11 das 55 células de carga intermediária.
+
+| Modelo | Acurácia por célula | Erro médio de altura | Erro médio fora da faixa | Cobertura de altura |
+|---|---:|---:|---:|---:|
+| Qwen original | 1,34% | 23,89 pp | 19,99 pp | 5,12% |
+| QLoRA 4B | 59,57% | 12,55 pp | 10,05 pp | 95,37% |
+| Espacial 4B | 79,22% | 2,79 pp | 1,14 pp | 90,87% |
+
+O erro médio considera apenas as células com altura anotada e prevista.
+O QLoRA cobriu 4,50 pontos percentuais a mais dessas células que o
+modelo espacial. O Qwen original forneceu altura para apenas 5,12% delas.
+
+[Resumo das métricas](fine_tuning/execucoes_comparativas_4b/20261229-140702-292860/resumo.json) ·
+[Avaliação por célula](fine_tuning/execucoes_comparativas_4b/20261229-140702-292860/avaliacao.json)
+
+## Comparações salvas
+
+As duas galerias abaixo usam os quatro cantos anotados da carroceria.
+Cada linha apresenta os resultados do modelo espacial no respectivo conjunto.
+
+| Galeria | Modelos comparados com a anotação | Acurácia por célula | Erro médio de altura | Cobertura de altura |
+|---|---|---:|---:|---:|
+| [18/12/2026 · 9 fotos](fine_tuning/execucoes_espaciais_4b/20261218-225707-889033/comparacao_3d.html) | QLoRA e espacial | 95,52% | 1,59 pp | 97,36% |
+| [27/12/2026 · 14 fotos](fine_tuning/execucoes_comparativas_4b/20261227-234149-440820/comparacao_3d.html) | Qwen original, QLoRA e espacial | 79,12% | 2,90 pp | 90,87% |
+
+### Onde revisar a altura
+
+Na avaliação de 27/12, 55 células tinham anotação de carga intermediária.
+O espacial forneceu altura para 52 delas. Em 44, a previsão ficou abaixo
+do mínimo anotado. A previsão ficou, em média, 11,60 pontos percentuais
+abaixo do ponto médio da anotação nessas 52 células.
+
+Para conferir um caso na galeria, abra `a711094b-d995-541a-ae69-944fc4a8236c.png`.
+Na coluna 22, as fileiras 2 e 3 têm ponto médio anotado de 45% da lateral.
+O modelo estimou 15,06% e 15,70%, respectivamente. Já na carga alta,
+as 144 previsões ficaram dentro da faixa anotada.
+
+Os valores podem ser conferidos na [avaliação por célula](fine_tuning/execucoes_comparativas_4b/20261227-234149-440820/avaliacao.json).
+
+## Sumário
+
+- [Resultados do modelo](#melhor-modelo-atual)
+- [Arquitetura](#arquitetura)
+- [Organização do projeto](#organização-do-projeto)
+- [Anotar novas fotos](#anotar-novas-fotos)
+- [Treinar e avaliar o modelo](#reproduzir-o-treinamento)
+- [Classificar uma foto com o modelo treinado](#inferir-com-o-classificador-já-treinado)
+
 ## Melhor modelo atual
 
 O modelo de referência do projeto é o **Qwen3-VL-4B com classificador espacial**,
@@ -21,8 +73,10 @@ reservadas para comparação.
 
 O erro de altura é medido em pontos percentuais da altura da lateral da
 carroceria, nas células em que existem tanto anotação quanto previsão de altura.
-A cobertura indica a proporção dessas células para as quais o modelo forneceu
-uma altura. O erro fora da faixa considera a distância até o intervalo anotado.
+A cobertura é a porcentagem das células com altura anotada para as quais
+o modelo forneceu uma altura. O erro fora da faixa vale zero quando a previsão
+está dentro do intervalo anotado. Nos demais casos, mede a distância até
+o limite mais próximo.
 
 ### Resultado salvo
 
@@ -129,7 +183,9 @@ taxa de aprendizado de 0,0005 e semente 42.
 | `pesos_4b/` | Checkpoint oficial do Qwen3-VL-4B-Instruct. |
 | `rotulagem_carga/` | Anotador de carrocerias e alturas. |
 | `fine_tuning/treinar_espacial_4b.py` | Extração visual, classificador, treino e avaliação. |
-| `fine_tuning/treinar_4b_qlora.py` | Experimento QLoRA e leitura compartilhada das anotações. |
+| `fine_tuning/treinar_4b_qlora.py` | Treinamento QLoRA. |
+| `fine_tuning/anotacoes.py` | Leitura, validação e divisão das fotos de treino e teste. |
+| `fine_tuning/caminhos.py` | Caminhos compartilhados dos experimentos. |
 | `fine_tuning/cache_visao_4b/` | Características visuais extraídas e reutilizáveis. |
 | `fine_tuning/galeria_4b.html` | Template da comparação visual. |
 | `fine_tuning/execucoes_espaciais_4b/` | Classificadores e resultados espaciais. |
@@ -241,13 +297,14 @@ O checkpoint oficial completo ocupa cerca de 8,89 GB.
 
 ## Limitações e próximos testes
 
-O conjunto atual contém 39 fotos distintas, sendo 30 de treino e nove de
-teste. As anotações utilizadas incluem rascunhos e ainda não possuem IDs
+O conjunto de referência de 18/12 contém 39 fotos distintas, sendo 30 de
+treino e nove de teste. As anotações utilizadas incluem rascunhos e ainda não possuem IDs
 de passagem preenchidos. As nove fotos já orientaram escolhas de arquitetura.
 O resultado deve ser confirmado em novas carretas e passagens independentes.
 
-O teste atual não contém células anotadas como carga média ou ilegível.
-É necessário avaliar essas categorias com novas imagens.
+As nove fotos de referência não contêm células anotadas como carga média
+ou ilegível. A avaliação de 29/12 inclui 55 células de carga intermediária.
+Ainda é preciso confirmar o desempenho em passagens independentes.
 
 O modelo estima a altura relativa da cana a partir de evidências visuais.
 A validação física da altura, do volume e da massa requer medições de

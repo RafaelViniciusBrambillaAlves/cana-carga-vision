@@ -18,25 +18,50 @@ Toda a análise é realizada localmente, utilizando Python e uma GPU.
 
 ```mermaid
 flowchart TD
-    A[Fotografia do caminhão] --> B[Localização da carroceria]
-    B --> C[Correção de perspectiva]
-    A --> D[Encoder visual do Qwen]
-    C --> D
-    D --> E[Características visuais]
-    E --> F[Classificador espacial]
-    F --> G[Grade de alturas]
-    G --> H[Visualização 3D]
-    G --> I[Comparação com anotações humanas]
+    A[Fotografia do caminhão] --> B[Encoder visual Qwen 4B]
+    B --> C[Mapa visual original]
+    C --> D[Nossa rede localizadora]
+    D --> E[Quatro cantos previstos]
+    A --> F[Correção de perspectiva]
+    E --> F
+    F --> G[Vista retificada]
+    G --> H[Mesmo encoder visual Qwen 4B]
+    H --> I[Mapa visual retificado]
+    C --> J[Extração de características por célula]
+    E --> J
+    I --> J
+    J --> K[Nossa rede de carga]
+    K --> L[144 classes e alturas]
+    L --> M[Visualização 3D]
 ```
 
-O projeto reúne três componentes principais.
+O modelo integrado reúne três redes neurais: um encoder visual
+pré-treinado e duas redes próprias, desenvolvidas e treinadas neste projeto.
 
-1. Um localizador, responsável por encontrar os quatro cantos da carroceria.
-2. Um encoder visual, responsável por extrair informações das fotografias.
-3. Um classificador espacial, responsável por estimar a carga em cada região.
+| Rede neural | Origem | Responsabilidade | Peso treinável no projeto |
+|---|---|---|---|
+| Encoder visual Qwen3-VL-4B | Qwen | Extrair mapas de características visuais | Congelado |
+| `LocalizadorCarroceria` | Nossa implementação | Prever quatro cantos na foto original | Sim |
+| `ClassificadorEspacial` | Nossa implementação | Estimar visibilidade, presença de cana e altura em 144 células | Sim |
+
+O encoder é carregado uma única vez. Ele processa a fotografia
+original e, posteriormente, a vista retificada com os mesmos pesos.
+As duas redes próprias aproveitam o mapa visual original.
+
+O localizador entrega as quatro coordenadas que permitem construir
+a grade e corrigir a perspectiva da carroceria. O classificador
+espacial recebe características visuais extraídas com base nessas
+coordenadas e produz as estimativas de carga.
+
+Existem duas formas de utilizar o classificador espacial.
+
+- Fornecer os quatro cantos manualmente, como na execução espacial
+  de referência.
+- Obter os quatro cantos automaticamente com a rede localizadora,
+  como no modelo integrado utilizado em fotografias inéditas.
 
 Durante o treinamento, utilizamos anotações humanas como referência
-para ensinar e avaliar os modelos.
+para ensinar e avaliar cada uma das redes próprias em etapas separadas.
 
 ### 2.1. Como chegamos ao modelo campeão?
 
@@ -1184,6 +1209,24 @@ O código está em `fine_tuning/treinar_localizador_4b.py`.
 
 ### 9.1. Como o localizador funciona?
 
+O localizador é uma rede neural convolucional própria, implementada
+na classe `LocalizadorCarroceria`. Ele recebe o mapa visual produzido
+pelo Qwen para a fotografia original.
+
+| Etapa | Dimensão ou operação |
+|---|---|
+| Mapa visual de entrada | 2.560 características por posição |
+| Interpolação bilinear | Grade de 28 × 48 posições |
+| Projeção convolucional 1 × 1 | 2.560 para 48 canais |
+| Coordenadas espaciais | Dois canais adicionais para X e Y |
+| Primeira convolução 3 × 3 | 50 para 64 canais |
+| Segunda convolução 3 × 3 | 64 para 64 canais |
+| Convolução de saída 1 × 1 | Quatro mapas de 28 × 48 posições |
+
+A rede possui aproximadamente 189 mil parâmetros treináveis.
+As camadas intermediárias utilizam normalização por grupos,
+ativação GELU e dropout durante o treinamento.
+
 1. Recebe a fotografia completa.
 2. Extrai o mapa visual do encoder Qwen.
 3. Redimensiona o mapa para 28 × 48 posições.
@@ -1204,6 +1247,19 @@ aprender variações de posicionamento.
 
 O localizador foi treinado durante 80 épocas. O encoder visual
 e o classificador espacial de referência foram reutilizados.
+
+Os quatro cantos são previstos na mesma ordem utilizada pelo anotador.
+
+1. Canto da cabine na primeira lateral.
+2. Canto traseiro na mesma lateral.
+3. Canto traseiro na lateral oposta.
+4. Canto da cabine na lateral oposta.
+
+O resultado é uma matriz de dimensão 4 × 2, contendo os pares
+(X, Y) normalizados entre zero e um em relação à fotografia.
+
+Para uma imagem de largura W e altura H, as coordenadas em pixels
+são calculadas multiplicando X por W − 1 e Y por H − 1.
 
 #### Como funcionam os mapas de probabilidade dos cantos?
 
@@ -1233,46 +1289,109 @@ previstos e os mapas-alvo construídos ao redor dos cantos anotados.
 Também penalizamos diferenças entre as coordenadas previstas
 e as coordenadas reais da anotação.
 
+A função de perda combina entropia cruzada sobre os mapas-alvo
+gaussianos e Smooth L1 sobre as coordenadas previstas. O treinamento
+utiliza AdamW, taxa de aprendizado de 0,0005 e lotes de quatro fotos.
+
 #### Como o localizador e o classificador trabalham juntos?
 
-Imagine uma nova fotografia, sem qualquer anotação.
-
-```text
-Fotografia original
-        ↓
-Encoder visual
-        ↓
-Localizador encontra quatro cantos
-        ↓
-Correção de perspectiva
-        ↓
-Extração visual da vista retificada
-        ↓
-Classificador espacial já treinado
-        ↓
-144 regiões com classes e alturas
-```
-
-No código, reutilizamos o mapa visual da foto original
-para evitar repetir essa parte do processamento.
-
-Durante as 80 épocas de treinamento do localizador, ajustamos
-os parâmetros da rede que estima os quatro cantos.
-O classificador espacial já treinado é incorporado ao modelo final.
-
-### 9.2. Modelo integrado
+Imagine uma nova fotografia, sem qualquer anotação. O classificador
+espacial depende dos cantos produzidos pelo localizador por meio
+da preparação das suas características de entrada.
 
 ```mermaid
 flowchart TD
-    A[Foto sem anotação] --> B[Encoder visual]
-    B --> C[Localizador]
-    C --> D[Quatro cantos]
-    D --> E[Vista retificada]
-    E --> F[Encoder visual]
-    B --> G[Classificador espacial]
-    F --> G
-    G --> H[Mapa de carga]
+    A[Foto original] --> B[Encoder Qwen: primeira chamada]
+    B --> C[Mapa visual original]
+    C --> D[LocalizadorCarroceria]
+    D --> E[Quatro cantos]
+    E --> F{Contorno válido?}
+    F -->|Não| X[Retornar falha de localização]
+    F -->|Sim| G[Transformação de perspectiva]
+    A --> G
+    G --> H[Vista retificada 1152 × 288]
+    H --> I[Encoder Qwen: segunda chamada]
+    I --> J[Mapa visual retificado]
+    F -->|Sim| K[Projetar grade sobre a foto original]
+    C --> L[Amostrar características da grade original]
+    K --> L
+    J --> M[Amostrar características da grade retificada]
+    L --> N[5120 características por célula]
+    M --> N
+    C --> O[Contexto global das duas vistas]
+    J --> O
+    N --> P[ClassificadorEspacial]
+    O --> P
+    P --> Q[Grade de 6 × 24 células]
 ```
+
+Na primeira chamada, o Qwen extrai o mapa visual da fotografia
+original. Esse mapa é mantido em memória e utilizado pelo localizador.
+
+Os quatro cantos previstos são utilizados pela função `extrair_foto`
+de duas maneiras.
+
+1. **Correção de perspectiva.** A função `abrir_vistas` calcula
+   uma transformação de perspectiva com OpenCV e cria uma
+   imagem retangular de 1.152 × 288 pixels.
+2. **Correspondência espacial.** A função `pontos_da_grade`
+   projeta quatro pontos de amostragem por célula sobre a foto
+   original utilizando os mesmos cantos.
+
+O encoder processa a imagem retificada e produz seu segundo
+mapa visual. O mapa original já calculado é reutilizado.
+
+Para cada célula, extraímos 2.560 características do mapa original
+e 2.560 do mapa retificado. A concatenação resulta em 5.120
+características por célula. Também concatenamos as médias globais
+dos dois mapas, resultando em um vetor de contexto com 5.120 valores.
+
+O classificador recebe esses dois tensores, com dimensões
+5.120 × 6 × 24 e 5.120, respectivamente. Sua entrada direta
+é composta por características visuais preparadas geometricamente.
+Os quatro cantos determinam onde essas características são
+extraídas e como as células correspondem à carroceria.
+
+Essa sequência está implementada na função `prever_foto` de
+`treinar_localizador_4b.py`, que chama `extrair_mapa`,
+`extrair_foto` e `prever` de `treinar_espacial_4b.py`.
+
+### 9.2. Como treinamos as duas redes?
+
+As duas redes próprias possuem parâmetros e objetivos de treinamento
+independentes, embora utilizem o mesmo encoder congelado.
+
+```mermaid
+flowchart LR
+    A[Fotos e quatro cantos anotados] --> B[Encoder e extração espacial]
+    B --> C[Treinar rede de carga por 40 épocas]
+    D[Classes e faixas de altura anotadas] --> C
+    C --> E[classificador.pt]
+    F[Fotos originais] --> G[Encoder visual congelado]
+    G --> H[Treinar localizador por 80 épocas]
+    I[Quatro cantos anotados] --> H
+    H --> J[Pesos do localizador]
+    E --> K[modelo_final.pt]
+    J --> K
+```
+
+| Etapa | Dados supervisionados | Parâmetros atualizados |
+|---|---|---|
+| Treinamento espacial | Classes e faixas de altura de 30 fotos com cantos anotados | Classificador espacial |
+| Treinamento do localizador | Quatro cantos anotados das mesmas 30 fotos | Localizador |
+| Integração | Checkpoints obtidos nas etapas anteriores | Nenhum |
+
+O classificador espacial foi treinado primeiro, durante 40 épocas,
+utilizando os quatro cantos fornecidos pelas anotações.
+Depois, treinamos o localizador durante 80 épocas com os mapas
+visuais originais e os cantos anotados.
+
+Na função `main` do treinamento do localizador, o classificador
+espacial de referência é carregado após o treinamento do localizador.
+O treinamento de localização utiliza sua própria função de perda,
+sem atualizar os pesos do classificador espacial.
+
+### 9.3. Modelo integrado e arquivos de pesos
 
 O checkpoint `modelo_final.pt` reúne os pesos do localizador
 e do classificador espacial.
@@ -1280,9 +1399,54 @@ e do classificador espacial.
 Para executar a inferência, ainda precisamos dos pesos originais
 do encoder em `pesos_4b/`.
 
-O projeto também contém experimentos de localização por bordas,
-em `localizar_carroceria.py`, e diagnóstico de um detector ONNX.
-São abordagens adicionais de localização.
+| Artefato | Conteúdo |
+|---|---|
+| `pesos_4b/` | Pesos pré-treinados do Qwen |
+| `classificador.pt` | Pesos da nossa rede espacial |
+| `modelo_final.pt` | Pesos da nossa rede localizadora e uma cópia do checkpoint espacial |
+
+A função `carregar_modelo_final` instancia o encoder visual,
+a rede localizadora e a rede espacial, carregando os pesos
+de cada uma e colocando as três em modo de inferência.
+
+O projeto também investigou a localização por bordas e um detector
+ONNX. O modelo integrado atual utiliza exclusivamente o localizador
+treinado sobre as características do encoder visual.
+
+### 9.4. Como um erro de localização pode afetar a carga?
+
+Os quatro cantos determinam a posição e a orientação das 144 células.
+Um erro na localização pode deslocar a grade sobre a foto, incluir
+regiões externas à carroceria ou excluir áreas de carga na retificação.
+
+Por exemplo, se o localizador deslocar um canto para fora da lateral,
+uma célula pode passar a receber características do chão ou da roda.
+O classificador poderá então prever uma categoria ou altura incorreta,
+mesmo que seus próprios pesos estejam adequadamente treinados.
+
+Antes de estimar a carga, `contorno_valido` verifica se existem quatro
+pontos finitos, dentro dos limites normalizados da imagem, formando
+um quadrilátero convexo com área superior a 1% da imagem.
+Quando essa validação falha, a inferência retorna os cantos e indica
+que as classes e alturas estão indisponíveis.
+
+A validação geométrica verifica a plausibilidade do quadrilátero.
+Sua correspondência com a carroceria precisa ser avaliada comparando
+os cantos previstos com as anotações humanas.
+
+Para avaliar a influência do localizador, comparamos as duas formas
+de fornecer os cantos nas mesmas nove fotografias.
+
+| Entrada de localização | Acurácia de carga | Erro médio de altura |
+|---|---:|---:|
+| Cantos anotados | 95,52% | 1,59 pp |
+| Cantos previstos pelo localizador | 95,83% | 1,88 pp |
+
+O localizador obteve erro médio de 9,77 pixels nos cantos e IoU médio
+de 93,57% nos contornos. A integração preservou uma alta acurácia
+da carga nesse conjunto, com um pequeno aumento do erro médio
+de altura. A validação em novas passagens independentes continua
+necessária para medir a generalização da solução.
 
 ## 10. Como avaliamos os resultados?
 
