@@ -20,7 +20,9 @@ from transformers import (
     AutoProcessor, BitsAndBytesConfig, Qwen3VLForConditionalGeneration, modeling_utils,
 )
 
-from treinar_4b_qlora import PASTA, LETRAS, ALTURAS, PROMPT, foto_com_grade
+from anotacoes import LETRAS, ALTURAS
+from caminhos import PASTA
+from treinar_4b_qlora import PROMPT, foto_com_grade
 from localizar_carroceria import marcar_grade
 from treinar_espacial_4b import imagem_embutida
 from treinar_localizador_4b import carregar_modelo_final, prever_foto
@@ -95,11 +97,11 @@ def prever_classes(modelo, processador, consulta, foto, cantos):
         text=[prefixo], images=[foto_com_grade(foto, cantos)],
         return_tensors="pt",
     ).to("cuda")
-    inicio = entrada.input_ids.shape[1]
+    inicio_tokens = entrada.input_ids.shape[1]
     entrada["input_ids"] = torch.cat((entrada.input_ids, consultas), dim=1)
     entrada["attention_mask"] = torch.ones_like(entrada.input_ids)
     logits = modelo(
-        **entrada, use_cache=False, logits_to_keep=inicio + posicoes,
+        **entrada, use_cache=False, logits_to_keep=inicio_tokens + posicoes,
     ).logits[0]
     classes = [LETRAS[i] for i in logits.index_select(1, tokens).float().argmax(-1).tolist()]
     torch.cuda.synchronize()
@@ -185,6 +187,8 @@ def main():
         item["imagem"] = imagem_embutida(original)
         cantos = np.array(item["cantos"], dtype=np.float32)
         if cantos.shape == (4, 2) and np.isfinite(cantos).all():
+            if not item.get("erro"):
+                item["entrada_qwen"] = imagem_embutida(foto_com_grade(foto, cantos))
             pixels = cv2.cvtColor(np.asarray(original), cv2.COLOR_RGB2BGR)
             marcada = marcar_grade(pixels, cantos, mostrar_grade="erro" not in item)
             item["grade"] = imagem_embutida(
@@ -192,6 +196,7 @@ def main():
             )
 
     template = (PASTA / "galeria_4b.html").read_text(encoding="utf-8")
+    revisao[0]["prompt_qwen"] = PROMPT
     html = template.replace("__DADOS__", json.dumps(revisao).replace("<", "\\u003c"))
     galeria = saida / "comparacao_3d.html"
     galeria.write_text(html, encoding="utf-8")

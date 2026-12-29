@@ -2,7 +2,6 @@
 
 import argparse
 import base64
-import hashlib
 import json
 import random
 import sys
@@ -10,6 +9,7 @@ from collections import Counter
 from contextlib import nullcontext
 from datetime import datetime
 from functools import partial
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -21,14 +21,9 @@ from PIL import Image, ImageDraw
 from safetensors import safe_open
 from transformers import AutoProcessor, BitsAndBytesConfig, Qwen3VLForConditionalGeneration, modeling_utils
 
-PASTA = Path(__file__).resolve().parent
-LETRAS = "ABCDEF"
-ALTURAS = dict(zip(LETRAS, (0, 20, 50, 90, None, None)))
-TESTE = (
-    "madrugada_000120s.jpg", "madrugada_000380s.jpg", "madrugada_000540s.jpg",
-    "madrugada_000560s.jpg", "madrugada_001340s.jpg", "madrugada_001480s.jpg",
-    "manha_022180s.jpg", "manha_022580s.jpg", "manha_022720s.jpg",
-)
+from anotacoes import ALTURAS, LETRAS, TESTE, carregar_fotos, rotulo
+from caminhos import PASTA
+
 PROMPT = """Estime a altura da cana em cada célula da grade azul na carroceria.
 Comece no canto laranja e avance em direção ao canto verde. Após 24 células,
 passe para a próxima fileira em direção à lateral oposta. São seis fileiras.
@@ -36,56 +31,6 @@ A: piso exposto. B: cana acima de 0% e até 30% da altura da lateral.
 C: cana acima de 30% e abaixo de 75%. D: cana a partir de 75%.
 E: célula ilegível. F: célula fora da carroceria.
 Classifique cada consulta ? pela célula correspondente na sua fileira."""
-
-
-def rotulo(celula):
-    if celula is None or celula["tipo"] == "incerto":
-        return None, None
-    if celula["tipo"] == "faixa":
-        minimo, maximo = celula["minimo"], celula["maximo"]
-        if not 1 <= minimo <= maximo <= 100:
-            raise ValueError(f"Faixa de altura inválida: {celula}")
-        altura = (minimo + maximo) / 2
-        return ("B" if altura <= 30 else "C" if altura < 75 else "D"), altura
-    classe = {"piso": "A", "ilegivel": "E", "fora": "F"}[celula["tipo"]]
-    return classe, ALTURAS[classe]
-
-
-def carregar_fotos(pasta, *, com_faixas=False):
-    exemplos, vistos = {}, set()
-    arquivos = sorted(pasta.glob("anotado_*.json"), key=lambda p: (" copy" in p.stem, p.name))
-    for arquivo in arquivos:
-        dados = json.loads(arquivo.read_bytes())
-        foto = pasta / dados["imagem"]
-        sha = hashlib.sha256(foto.read_bytes()).hexdigest()
-        cantos = np.array(dados["cantos"], dtype=np.float32)
-        if (dados["versao"] != 1 or sha != dados["sha256"]
-                or (dados["fileiras"], dados["colunas"], len(dados["celulas"])) != (6, 24, 144)
-                or cantos.shape != (4, 2) or not np.all((cantos >= 0) & (cantos <= 1))
-                or not cv2.isContourConvex(cantos)):
-            raise ValueError(f"Anotação incompatível com a foto: {arquivo.name}")
-        if sha in vistos:
-            continue
-        vistos.add(sha)
-        classes, alturas = zip(*(rotulo(c) for c in dados["celulas"]))
-        if not any(classes):
-            raise ValueError(f"Foto sem células rotuladas: {foto.name}")
-        exemplo = (foto, cantos, classes, alturas)
-        if com_faixas:
-            faixas = tuple(
-                (c["minimo"], c["maximo"])
-                if c and c["tipo"] in ("piso", "faixa") else None
-                for c in dados["celulas"]
-            )
-            exemplo += (faixas,)
-        exemplos[foto.name] = exemplo
-    ausentes = set(TESTE) - exemplos.keys()
-    if ausentes:
-        raise ValueError(f"Fotos de teste sem anotação: {', '.join(sorted(ausentes))}")
-    treino = [exemplo for nome, exemplo in exemplos.items() if nome not in TESTE]
-    if not treino:
-        raise ValueError("Nenhuma foto de treino disponível.")
-    return treino, [exemplos[nome] for nome in TESTE]
 
 
 def foto_com_grade(foto, cantos):
@@ -105,10 +50,41 @@ def foto_com_grade(foto, cantos):
     return imagem
 
 
+def exemplo_treino_galeria(treino):
+    """Seleciona uma foto de treino com cana e piso para explicar as anotações."""
+    foto, cantos, classes, alturas, *_ = max(
+        treino,
+        key=lambda exemplo: (
+            "A" in exemplo[2] and any(c in ("B", "C", "D") for c in exemplo[2]),
+            len(set(exemplo[2]) - {None, "F"}),
+            sum(c is not None for c in exemplo[2]),
+        ),
+    )
+    imagem = foto_com_grade(foto, cantos)
+    buffer = BytesIO()
+    imagem.save(buffer, format="PNG")
+    with Image.open(foto) as arquivo:
+        original = arquivo.convert("RGB")
+    original.thumbnail((768, 768), Image.Resampling.LANCZOS)
+    foto_original = BytesIO()
+    original.save(foto_original, format="JPEG", quality=90)
+    return {
+        "nome": foto.name,
+        "original": "data:image/jpeg;base64," + base64.b64encode(foto_original.getvalue()).decode("ascii"),
+        "imagem": "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),
+        "cantos": cantos.tolist(),
+        "classes": classes,
+        "alturas": alturas,
+        "total": len(treino),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--modelo", type=Path, required=True)
     parser.add_argument("--imagens", type=Path, default=PASTA.parent / "imgs_parciais")
+    parser.add_argument("--passagens-teste", nargs="+", help="IDs das passagens reservadas para as 14 fotos de teste.")
+    parser.add_argument("--divisao", type=Path, help="JSON com a divisão de treino e teste.")
     parser.add_argument("--epocas", type=int, default=1)
     parser.add_argument("--max-pixels", type=int, default=262144)
     args = parser.parse_args()
@@ -126,7 +102,7 @@ def main():
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         parser.error("O treino requer PyTorch com CUDA e uma GPU com bfloat16.")
 
-    treino, teste = carregar_fotos(args.imagens)
+    treino, teste = carregar_fotos(args.imagens, passagens_teste=args.passagens_teste, divisao=args.divisao)
     template = (PASTA / "galeria_4b.html").read_text(encoding="utf-8")
     saida = PASTA / "execucoes_4b" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     saida.mkdir(parents=True, exist_ok=False)
@@ -208,13 +184,16 @@ def main():
             print(f"Prevendo {foto.name}", flush=True)
             previsao = [LETRAS[i] for i in classificar_celulas(foto, cantos).argmax(-1).tolist()]
             pares = [(a, p) for a, p in zip(classes, previsao, strict=True) if a is not None]
-            revisao.append({"nome": foto.name, "anotacao": alturas, "previsto": [ALTURAS[c] for c in previsao],
+            revisao.append({"nome": foto.name, "cantos": cantos.tolist(),
+                            "anotacao": alturas, "previsto": [ALTURAS[c] for c in previsao],
                             "classes_anotadas": classes, "classes_previstas": previsao,
                             "acertos": sum(a == p for a, p in pares), "total": len(pares)})
     (saida / "avaliacao.json").write_text(json.dumps(revisao, indent=2, ensure_ascii=False), encoding="utf-8")
     grades_distintas = len({tuple(item["classes_previstas"]) for item in revisao})
     classe_majoritaria = max(LETRAS, key=contagens.__getitem__)
     resumo = {
+        "fotos_treino": sorted(foto.name for foto, *_ in treino),
+        "fotos_teste": [foto.name for foto, *_ in teste],
         "grades_distintas": grades_distintas,
         "total_fotos": len(revisao),
         "classes_previstas": dict(Counter(c for item in revisao for c in item["classes_previstas"])),
@@ -231,6 +210,7 @@ def main():
           f"referência constante: {resumo['acertos_previsao_constante']}", flush=True)
     for item, (foto, _, _, _) in zip(revisao, teste, strict=True):
         item["imagem"] = "data:image/jpeg;base64," + base64.b64encode(foto.read_bytes()).decode("ascii")
+    revisao[0]["exemplo_treino"] = exemplo_treino_galeria(treino)
     html = template.replace("__DADOS__", json.dumps(revisao, ensure_ascii=False).replace("<", "\\u003c"))
     galeria = saida / "comparacao_3d.html"
     galeria.write_text(html, encoding="utf-8")

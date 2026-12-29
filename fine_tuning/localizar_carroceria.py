@@ -3,12 +3,11 @@
 import base64
 from datetime import datetime
 from html import escape
-from pathlib import Path
 
 import cv2
 import numpy as np
 
-PASTA = Path(__file__).resolve().parent
+from caminhos import PASTA
 LARGURA, ALTURA = 1280, 720
 
 

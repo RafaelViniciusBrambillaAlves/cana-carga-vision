@@ -1,10 +1,13 @@
-"""Compara as anotações, o Qwen puro, o QLoRA e o melhor modelo espacial."""
+"""Avalia o Qwen original e compara os resultados dos três modelos."""
 
+import argparse
+import hashlib
 import json
 import sys
 from contextlib import nullcontext
 from datetime import datetime
 from functools import partial
+from pathlib import Path
 from unittest.mock import patch
 
 import torch
@@ -13,31 +16,18 @@ from transformers import (
     AutoProcessor, BitsAndBytesConfig, Qwen3VLForConditionalGeneration, modeling_utils,
 )
 
-from treinar_4b_qlora import (
-    PASTA, LETRAS, ALTURAS, PROMPT, carregar_fotos, foto_com_grade,
-)
+from anotacoes import LETRAS, ALTURAS, carregar_fotos
+from caminhos import PASTA
+from treinar_4b_qlora import PROMPT, exemplo_treino_galeria, foto_com_grade
 from treinar_espacial_4b import abrir_vistas, imagem_embutida, metricas
 
 ESPACIAL = PASTA / "execucoes_espaciais_4b" / "20261218-225707-889033" / "avaliacao.json"
 MODELO = PASTA.parent / "pesos_4b"
 
 
-def main():
+def prever_puro(revisao, teste):
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         raise RuntimeError("A inferência requer CUDA com suporte a bfloat16.")
-
-    _, teste = carregar_fotos(PASTA.parent / "imgs_parciais", com_faixas=True)
-    por_foto = {item["nome"]: item for item in json.loads(ESPACIAL.read_bytes())}
-    revisao = []
-    for foto, _, classes, alturas, faixas in teste:
-        item = por_foto[foto.name]
-        if (
-            item["classes_anotadas"] != list(classes)
-            or item["anotacao"] != list(alturas)
-            or item["faixas"] != [list(f) if f else None for f in faixas]
-        ):
-            raise ValueError(f"A anotação mudou desde a avaliação de {foto.name}.")
-        revisao.append(item)
 
     # Mesmo protocolo de classificação do QLoRA, usando o checkpoint original.
     origem = str(MODELO.resolve())
@@ -109,21 +99,75 @@ def main():
                 a == p for a, p in zip(classes, previstas, strict=True) if a is not None
             )
 
-    resumo = {
-        "puro": metricas(revisao, "classes_puro", "puro"),
-        "qlora": metricas(revisao, "classes_qlora", "qlora"),
-        "espacial": metricas(revisao, "classes_previstas", "previsto"),
-    }
+
+def ler_avaliacao(caminho, teste):
+    itens = json.loads(caminho.read_bytes())
+    por_foto = {item["nome"]: item for item in itens}
+    if len(itens) != len(teste) or por_foto.keys() != {foto.name for foto, *_ in teste}:
+        raise ValueError(f"Fotos de teste incompatíveis em {caminho}")
+    return por_foto
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--imagens", type=Path, default=PASTA.parent / "imgs_parciais")
+    parser.add_argument("--passagens-teste", nargs="+")
+    parser.add_argument("--divisao", type=Path, help="JSON com a divisão de treino e teste.")
+    modo = parser.add_mutually_exclusive_group()
+    modo.add_argument("--somente-puro", action="store_true")
+    modo.add_argument("--puro", type=Path, help="avaliacao.json do Qwen original")
+    parser.add_argument("--espacial", type=Path, default=ESPACIAL)
+    args = parser.parse_args()
+    treino, teste = carregar_fotos(
+        args.imagens, com_faixas=True, passagens_teste=args.passagens_teste, divisao=args.divisao,
+    )
+    espacial = {} if args.somente_puro else ler_avaliacao(args.espacial, teste)
+    puro = ler_avaliacao(args.puro, teste) if args.puro else {}
+    revisao = []
+    for foto, cantos, classes, alturas, faixas in teste:
+        referencia = {
+            "nome": foto.name, "classes_anotadas": list(classes),
+            "anotacao": list(alturas), "faixas": [list(f) if f else None for f in faixas],
+        }
+        item = espacial.get(foto.name, referencia.copy())
+        if any(item[chave] != valor for chave, valor in referencia.items()):
+            raise ValueError(f"A anotação mudou desde a avaliação de {foto.name}.")
+        if args.somente_puro or args.puro:
+            referencia["sha256"] = hashlib.sha256(foto.read_bytes()).hexdigest()
+            referencia["cantos"] = cantos.tolist()
+            item.update(referencia)
+        if args.puro:
+            anterior = puro[foto.name]
+            if any(anterior.get(chave) != valor for chave, valor in referencia.items()):
+                raise ValueError(f"Baseline incompatível com {foto.name}.")
+            for chave in ("classes_puro", "puro", "puro_acertos"):
+                item[chave] = anterior[chave]
+        revisao.append(item)
+
+    if not args.puro:
+        prever_puro(revisao, teste)
+    resumo = {"puro": metricas(revisao, "classes_puro", "puro")}
+    if not args.somente_puro:
+        resumo["qlora"] = metricas(revisao, "classes_qlora", "qlora")
+        resumo["espacial"] = metricas(revisao, "classes_previstas", "previsto")
     saida = PASTA / "execucoes_comparativas_4b" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     saida.mkdir(parents=True, exist_ok=False)
     (saida / "avaliacao.json").write_text(json.dumps(revisao, indent=2), encoding="utf-8")
     (saida / "resumo.json").write_text(json.dumps(resumo, indent=2), encoding="utf-8")
+    if args.somente_puro:
+        print(json.dumps(resumo, indent=2))
+        print(f"Baseline: {saida / 'avaliacao.json'}", flush=True)
+        return
 
     for item, (foto, cantos, _, _, _) in zip(revisao, teste, strict=True):
         original, retificada = abrir_vistas(foto, cantos)
         item["imagem"] = imagem_embutida(original)
         item["retificada"] = imagem_embutida(retificada)
+        item["entrada_qwen"] = imagem_embutida(foto_com_grade(foto, cantos))
+    revisao[0]["prompt_qwen"] = PROMPT
     template = (PASTA / "galeria_4b.html").read_text(encoding="utf-8")
+    if not args.somente_puro:
+        revisao[0]["exemplo_treino"] = exemplo_treino_galeria(treino)
     html = template.replace("__DADOS__", json.dumps(revisao).replace("<", "\\u003c"))
     galeria = saida / "comparacao_3d.html"
     galeria.write_text(html, encoding="utf-8")
