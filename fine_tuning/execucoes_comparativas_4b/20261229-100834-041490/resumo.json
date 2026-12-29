@@ -1,0 +1,104 @@
+{
+  "puro": {
+    "acertos": 27,
+    "total": 2016,
+    "acuracia": 0.013392857142857142,
+    "por_classe": {
+      "A": {
+        "acertos": 10,
+        "total": 770
+      },
+      "B": {
+        "acertos": 0,
+        "total": 652
+      },
+      "C": {
+        "acertos": 0,
+        "total": 55
+      },
+      "D": {
+        "acertos": 0,
+        "total": 144
+      },
+      "E": {
+        "acertos": 15,
+        "total": 17
+      },
+      "F": {
+        "acertos": 2,
+        "total": 378
+      }
+    },
+    "erro_altura_pp": 23.89156626506024,
+    "erro_fora_da_faixa_pp": 19.987951807228917,
+    "cobertura_altura": 0.05120296113510179
+  },
+  "qlora": {
+    "acertos": 1201,
+    "total": 2016,
+    "acuracia": 0.595734126984127,
+    "por_classe": {
+      "A": {
+        "acertos": 658,
+        "total": 770
+      },
+      "B": {
+        "acertos": 299,
+        "total": 652
+      },
+      "C": {
+        "acertos": 0,
+        "total": 55
+      },
+      "D": {
+        "acertos": 0,
+        "total": 144
+      },
+      "E": {
+        "acertos": 0,
+        "total": 17
+      },
+      "F": {
+        "acertos": 244,
+        "total": 378
+      }
+    },
+    "erro_altura_pp": 12.548188874514878,
+    "erro_fora_da_faixa_pp": 10.049805950840879,
+    "cobertura_altura": 0.9537322640345466
+  },
+  "espacial": {
+    "acertos": 1597,
+    "total": 2016,
+    "acuracia": 0.7921626984126984,
+    "por_classe": {
+      "A": {
+        "acertos": 597,
+        "total": 770
+      },
+      "B": {
+        "acertos": 543,
+        "total": 652
+      },
+      "C": {
+        "acertos": 11,
+        "total": 55
+      },
+      "D": {
+        "acertos": 144,
+        "total": 144
+      },
+      "E": {
+        "acertos": 0,
+        "total": 17
+      },
+      "F": {
+        "acertos": 302,
+        "total": 378
+      }
+    },
+    "erro_altura_pp": 2.791194840461643,
+    "erro_fora_da_faixa_pp": 1.1440257976917856,
+    "cobertura_altura": 0.9086983343615053
+  }
+}
