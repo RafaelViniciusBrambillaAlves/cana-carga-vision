@@ -2,30 +2,320 @@
 <html lang="pt-BR">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Carga de cana · Qwen3-VL-4B com QLoRA</title>
+<title>Estimativa da carga de cana</title>
 <style>
   * { box-sizing: border-box }
-  body { margin: auto; max-width: 1440px; padding: 24px; background: #eff2ea; color: #223628; font: 16px system-ui }
-  h1 { font-size: clamp(24px, 4vw, 38px) }
-  h2 { font-size: 17px; margin: 0 0 12px; overflow-wrap: anywhere }
-  article { background: white; padding: 16px; margin: 16px 0; border: 1px solid #d4ded0; border-radius: 10px }
+  body { margin: auto; max-width: 1360px; padding: clamp(16px, 3vw, 40px); background: #f5f6f7; color: #202b30; font: 16px/1.55 system-ui, sans-serif }
+  h1 { margin: 0; color: #172a2e; font-size: clamp(26px, 3vw, 36px); letter-spacing: -.035em }
+  h2 { font-size: 18px; margin: 0 0 12px; overflow-wrap: anywhere }
+  article, #metodos {
+    background: white;
+    padding: clamp(14px, 2vw, 22px);
+    margin: 20px 0;
+    border: 1px solid #dce2e4;
+    border-radius: 12px;
+  }
+  article h2 { padding-bottom: 10px; border-bottom: 1px solid #e5eee4; color: #285b38 }
+  #metodos [role="tablist"], main > label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  #metodos button, main > label {
+    padding: 10px 14px;
+    border: 1px solid #d5e1d3;
+    border-radius: 10px;
+    background: #e7f2e8;
+    color: #285b38;
+    font: inherit;
+    font-weight: 600;
+  }
+  #metodos button, summary { cursor: pointer }
+  #metodos [role="tablist"] { gap: 24px; border-bottom: 1px solid #dce2e4; margin-top: 24px }
+  #metodos [role="tab"] {
+    padding: 10px 0;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: #52636b;
+    font-size: 15px;
+  }
+  #metodos [role="tab"][aria-selected="true"] {
+    background: transparent;
+    color: #125b50;
+    border-bottom-color: #125b50;
+  }
+  #metodos p { max-width: 82ch }
+  #metodos h3 { margin: 1.25rem 0 .4rem; font-size: 19px; color: #1e4d2d }
+  #metodos [role="tab"].campeao { color: #80591b }
+  #metodos [role="tab"].campeao[aria-selected="true"] { border-bottom-color: #a87724 }
+  figure.campeao, #metodos .medida.campeao {
+    border: 1px solid #d8bc85;
+    background: #fffcf5;
+    color: #704705;
+  }
+  figure.campeao figcaption { color: #704705 }
+  .oficina { margin-top: 16px }
+  .oficina nav, .controles, .fluxo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .oficina nav {
+    display: grid;
+    grid-template-columns: auto minmax(180px, 1fr) auto auto;
+    gap: 12px;
+    align-items: end;
+    padding: 12px 0 18px;
+    border-bottom: 1px solid #dce2e4;
+  }
+  .oficina nav label { display: grid; gap: 5px; font-size: 13px; color: #52636b }
+  .oficina nav select {
+    min-width: 0;
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid #cbd5d9;
+    border-radius: 7px;
+    color: #202b30;
+    background: white;
+    font: 15px system-ui, sans-serif;
+  }
+  #metodos .oficina button {
+    padding: 9px 14px;
+    border: 1px solid #cbd5d9;
+    border-radius: 7px;
+    background: white;
+    color: #23443e;
+    font-size: 14px;
+  }
+  #metodos .oficina nav button:last-child { background: #125b50; border-color: #125b50; color: white }
+  #metodos button:focus-visible, #metodos select:focus-visible {
+    outline: 3px solid #3997be;
+    outline-offset: 3px;
+  }
+  .oficina .progresso { height: 3px; background: #e5ebed; margin-bottom: 20px }
+  .oficina .progresso i { display: block; height: 100%; background: #125b50 }
+  .oficina .ficha { border-top: 1px solid #dce2e4; margin-top: 18px; padding-top: 12px }
+  .oficina .ficha summary { font-weight: 650; color: #125b50 }
+  .oficina .ficha dl { display: grid; grid-template-columns: minmax(105px, 1fr) 2fr; gap: 10px 14px }
+  .oficina .ficha dt { font-weight: 600 }
+  .oficina .ficha dd { margin: 0; overflow-wrap: anywhere }
+  .oficina .exemplo-lora { padding: 14px 0; border-top: 1px solid #dce2e4 }
+  .oficina .exemplo-lora table { width: 100%; border-collapse: collapse; font-size: 14px }
+  .oficina .exemplo-lora th, .oficina .exemplo-lora td {
+    text-align: left;
+    padding: 8px 4px;
+    border-bottom: 1px solid #dce2e4;
+  }
+  .oficina .exemplo-lora td:last-child { font-weight: 650; color: #125b50 }
+  .oficina .exemplo-lora button { margin-top: 12px }
+  @media (max-width: 720px) {
+    .oficina nav { grid-template-columns: 1fr 1fr }
+    .oficina nav label:nth-child(2) { grid-column: 1 / -1 }
+    .oficina nav label:first-child { grid-column: 1 / -1 }
+    #metodos [role="tablist"] { gap: 12px }
+    #metodos [role="tab"] { font-size: 14px }
+  }
+  #metodos .oficina button:disabled { opacity: .45; cursor: default }
+  .controles select { padding: 7px; font: inherit; border: 1px solid #9eafa2; border-radius: 7px }
+  .palco {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: 16px;
+    margin: 12px 0;
+    align-items: start;
+  }
+  .palco canvas { height: auto; aspect-ratio: auto; cursor: crosshair }
+  .palco figure { padding: 0; overflow: hidden }
+  .palco figcaption { margin: 0; padding: 9px 12px }
+  .painel-visual { min-width: 0; padding: 4px 8px; background: white }
+  .painel-visual h3 { margin-top: 0 !important }
+  .painel-visual p { margin: 8px 0 }
+  .fluxo { justify-content: center; margin: 12px 0 }
+  .fluxo span { background: white; padding: 9px; border: 1px solid #b9cdbd; border-radius: 8px }
+  .fluxo .ativo { background: #285b38; color: white }
+  .fluxo b { color: #a56d0a; font-size: 22px }
+  .leitura { display: grid; gap: 10px; margin-top: 12px }
+  .medida { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; font-size: 14px }
+  .medida strong { font-variant-numeric: tabular-nums }
+  .escala {
+    grid-column: 1 / -1;
+    height: 19px;
+    background: #dce5dc;
+    position: relative;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .escala::after { content: ""; position: absolute; inset: 0 auto 0 50%; border-left: 2px dashed #8c4a00 }
+  .escala i { display: block; height: 100%; background: #4b8760 }
+  .medida.campeao .escala i { background: #d6a333 }
+  .medida.campeao { padding: 7px; border-radius: 7px }
+  .oficina output { font-weight: 650; color: #8c003e }
+  .oficina .nota { font-size: 14px; color: #435b49 }
+  .oficina .experimento {
+    background: white;
+    border: 1px solid #c8d9ca;
+    border-radius: 10px;
+    padding: 12px;
+    margin: 12px 0;
+  }
+  .experimento label { display: block; margin: 8px 0 }
+  .experimento select { max-width: 100%; padding: 6px; font: inherit }
+  .experimento output { display: block; margin: 8px 0 }
+  .experimento .barra {
+    height: 24px;
+    background: #e4ebe5;
+    border-radius: 5px;
+    overflow: hidden;
+    margin: 5px 0 12px;
+  }
+  .experimento .barra i { display: block; height: 100%; background: #397854 }
+  .experimento .barra .erro { background: #b95837 }
+  .experimento .mapa {
+    display: grid;
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+    gap: 2px;
+    margin: 12px 0;
+  }
+  #metodos .experimento .mapa button {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    aspect-ratio: 1;
+    border-radius: 2px;
+    background: #397854;
+  }
+  #metodos .experimento .mapa .erro { background: #b95837 }
+  #metodos .experimento .mapa .ausente { background: #bbc4be }
+  #metodos .experimento .mapa [aria-pressed="true"] {
+    outline: 3px solid #8c003e;
+    outline-offset: 1px;
+    z-index: 1;
+  }
+  .experimento .legenda { display: flex; gap: 12px; flex-wrap: wrap; font-size: 14px }
+  .experimento .legenda span::before {
+    content: "";
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 5px;
+    background: var(--cor);
+  }
+  .experimento .resultado { margin: 12px 0; padding-top: 10px; border-top: 1px solid #d5e1d3 }
+  .experimento .resultado strong { display: block }
+  .experimento .resultado small { display: block; font-size: 14px; color: #435b49 }
+  .experimento .resultado .barra { margin-bottom: 5px }
+  .experimento .resultado .barra i { background: #397854 }
+  .experimento .resultado .barra .ouro { background: #c58a1a }
+  .prompt {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 15px/1.55 system-ui, sans-serif;
+    color: #243e32;
+    background: white;
+    padding: 16px;
+    border-left: 4px solid #2575b4;
+    margin: 10px 0;
+  }
+  .oficina .palco.duas-vistas {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .duas-vistas > div:first-child { display: grid; gap: 12px }
+  .oficina .recortes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 12px 0;
+  }
+  .recortes canvas { width: 100%; height: 105px; object-fit: cover; cursor: default }
+  .recortes figcaption { font-size: 13px }
+  .oficina .mapa-visual {
+    padding: 12px;
+    background: #183c31;
+    color: white;
+    border-radius: 9px;
+    text-align: center;
+  }
+  .mapa-visual small { display: block; color: #d6eadc }
+  .oficina .decisoes { margin: 14px 0; padding: 0; list-style: none }
+  .decisoes li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid #b9cdbd;
+  }
+  .decisoes li span { grid-column: 1 / -1; font-size: 14px; color: #435b49 }
+  .decisoes b { color: #704705 }
+  .oficina .adaptacao {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: stretch;
+    margin: 12px 0;
+  }
+  .adaptacao > div { background: white; border-radius: 9px; padding: 12px }
+  .adaptacao .fixo { border-top: 5px solid #687a70 }
+  .adaptacao .ajuste { border-top: 5px solid #397854 }
+  .adaptacao .pesos {
+    height: 78px;
+    margin: 12px 0;
+    background: repeating-linear-gradient(90deg, #c7d3ca 0 9px, white 9px 11px),
+                repeating-linear-gradient(0deg, #c7d3ca 0 9px, white 9px 11px);
+    background-blend-mode: multiply;
+  }
+  .adaptacao .pesos.pequenos {
+    background: linear-gradient(#397854 0 0) left center / 14% 100% no-repeat,
+                linear-gradient(#397854 0 0) right center / 70% 17% no-repeat;
+  }
+  .oficina .passo-treino { border-left: 3px solid #397854; padding-left: 12px; margin: 14px 0 }
+  .oficina .passo-treino p { margin: 4px 0 }
+  @media (max-width: 800px) {
+    .oficina .palco.duas-vistas { grid-template-columns: 1fr }
+  }
+  @media (max-width: 800px) { .palco { grid-template-columns: 1fr } }
+  #angulo { width: min(360px, 100%); accent-color: #2f6f43 }
+  .meio { color: #914d08; font-weight: 600 }
   .vistas { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 12px }
   .vistas.comparacao { grid-template-columns: repeat(3, 1fr) }
   .vistas.quatro { grid-template-columns: repeat(4, 1fr) }
   .entradas { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
-  figure { margin: 0; min-width: 0 }
-  figcaption { margin-top: 6px; font-size: 14px }
-  img, canvas { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #edf2ec }
+  figure { margin: 0; min-width: 0; padding: 10px; border: 1px solid #e0e9df; border-radius: 12px; background: #fbfdfb }
+  figcaption { margin-top: 9px; color: #435b49; font-size: 14px; font-weight: 600 }
+  img, canvas { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #edf2ec; border-radius: 8px }
   @media (max-width: 1000px) {
     .vistas.quatro { grid-template-columns: repeat(2, 1fr) }
   }
   @media (max-width: 780px) {
     .vistas, .vistas.comparacao, .vistas.quatro, .entradas { grid-template-columns: 1fr }
   }
+  .revisao { margin: 1rem 0 }
+  .revisao label { margin-right: 1rem; display: inline-block }
+  .revisao output { display: block; margin: .5rem 0 }
+  .foto-marcada { position: relative }
+  .foto-marcada img { height: auto; aspect-ratio: auto }
+  .foto-marcada svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+  .metricas { overflow-x: auto; margin: 1rem 0; padding: 10px 12px; border: 1px solid #d5e1d3; border-radius: 10px; background: #f8fbf7 }
+  .metricas table { border-collapse: collapse; margin: .5rem 0 }
+  .metricas th, .metricas td { padding: .3rem .6rem; text-align: right; border-bottom: 1px solid #d4ded0 }
+  .metricas th:first-child { text-align: left }
 </style>
 <main>
-  <h1>Carga de cana · Qwen3-VL-4B com QLoRA</h1>
-  <p>As alturas usam a lateral da carroceria como referência de 100%. Cinza indica célula sem altura disponível.</p>
+  <h1>Estimativa da carga de cana</h1>
+  <section id="metodos" hidden>
+    <h2>Como estimar a altura da cana a partir de uma foto?</h2>
+    <p>Queríamos saber onde há cana e até que altura ela chega em cada parte da carroceria.
+      Dividimos a área em 6 fileiras de 24 células. Em cada uma, o piso vale 0% e a borda da lateral vale 100%.</p>
+    <p><strong>Testamos três ideias.</strong> Primeiro, pedimos ao Qwen que classificasse a carga.
+      Depois, ensinamos o modelo com fotos anotadas usando QLoRA.
+      Por fim, treinamos duas redes para localizar a carroceria e estimar a altura em cada célula.</p>
+    <p class="nota">Escolha uma abordagem e acompanhe as etapas. O resultado 3D abaixo da demonstração acompanha a foto selecionada.</p>
+    <div role="tablist" aria-label="Métodos de estimativa"></div>
+  </section>
+  <p>Chão · 0% &nbsp; <span class="meio">Linha tracejada · 50%</span> &nbsp; Borda da carroceria · 100%. Cinza indica célula sem altura disponível.</p>
   <label>Girar os modelos 3D <input id="angulo" type="range" min="12" max="70" value="35"></label>
   <p id="resumo" hidden></p>
   <section id="fotos" aria-label="Fotos de teste"></section>
@@ -33,6 +323,72 @@
 <script type="application/json" id="dados">__DADOS__</script>
 <script>
 const dados = JSON.parse(document.getElementById("dados").textContent);
+const exemploTreino = dados.find(item => item.exemplo_treino)?.exemplo_treino;
+const promptQwen = dados.find(item => item.prompt_qwen)?.prompt_qwen;
+const apenasQLoRA = dados.some(item => item.previsto) &&
+  !dados.some(item => item.qlora || item.puro || item.retificada || item.grade);
+const dadosGuia = apenasQLoRA ? dados.map(item => ({
+  ...item, qlora: item.previsto, classes_qlora: item.classes_previstas
+})) : dados;
+const metodos = [
+  ["puro", "Qwen puro", ["Ideia", "Imagem e prompt", "Grade", "Pergunta", "Resposta", "Coluna 3D", "Validação"]],
+  ["qlora", "QLoRA", ["Ideia", "Exemplo anotado", "LoRA", "QLoRA", "Treinamento", "Teste real", "Validação"]],
+  ["previsto", "Modelo espacial · Campeão", ["Ideia", "Encoder", "Quatro cantos", "Treino dos cantos", "Perspectiva", "Duas vistas", "Treino da altura", "Três saídas", "Comparação", "Validação"]],
+].filter(([chave]) => dadosGuia.some(item =>
+  item[chave] && (chave !== "previsto" || (item.qlora && !apenasQLoRA))
+));
+
+const guia = document.getElementById("metodos");
+const lista = guia.querySelector('[role="tablist"]');
+const abas = [];
+const paineis = [];
+function ativarAba(indice) {
+  abas.forEach((aba, i) => {
+    aba.setAttribute("aria-selected", String(i === indice));
+    aba.tabIndex = i === indice ? 0 : -1;
+    paineis[i].hidden = i !== indice;
+  });
+}
+metodos.forEach(([chave, nome, etapas], indice) => {
+  const aba = document.createElement("button");
+  aba.type = "button";
+  aba.id = `aba-${chave}`;
+  aba.textContent = nome;
+  if (chave === "previsto") aba.classList.add("campeao");
+  aba.setAttribute("role", "tab");
+  aba.setAttribute("aria-controls", `painel-${chave}`);
+  aba.addEventListener("click", () => ativarAba(indice));
+  const painel = document.createElement("div");
+  painel.id = `painel-${chave}`;
+  painel.setAttribute("role", "tabpanel");
+  painel.setAttribute("aria-labelledby", aba.id);
+  painel.tabIndex = 0;
+  painel.className = "oficina";
+  painel.dataset.metodo = chave;
+  painel.etapas = etapas;
+  lista.append(aba);
+  guia.append(painel);
+  abas.push(aba);
+  paineis.push(painel);
+});
+lista.addEventListener("keydown", evento => {
+  const atual = abas.indexOf(evento.target);
+  const destinos = {
+    ArrowRight: (atual + 1) % abas.length,
+    ArrowLeft: (atual + abas.length - 1) % abas.length,
+    Home: 0,
+    End: abas.length - 1
+  };
+  const destino = destinos[evento.key];
+  if (!Number.isInteger(destino)) return;
+  evento.preventDefault();
+  ativarAba(destino);
+  abas[destino].focus();
+});
+if (abas.length) {
+  ativarAba(0);
+  guia.hidden = false;
+}
 function formatarTempo(segundos) {
   return segundos.toLocaleString("pt-BR", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " s";
 }
@@ -74,11 +430,7 @@ if (ineditas) {
     (soma, item) => soma + item[chave], 0) / total
   ).toLocaleString("pt-BR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
   resumo.hidden = false;
-  resumo.textContent = `Acurácia nas ${dados.length} fotos: Qwen puro ${percentual("puro_acertos")}% · QLoRA ${percentual("qlora_acertos")}% · Espacial ${percentual("acertos")}%. Qwen puro e QLoRA usam a foto com grade e alturas representativas das classes. O espacial usa a foto original e a vista retificada para prever alturas contínuas.`;
-}
-if (ineditas || dados.some(item => item.qlora)) {
-  document.title = "Comparação de carga · Qwen3-VL-4B";
-  document.querySelector("h1").textContent = "Comparação de carga · Qwen3-VL-4B";
+  resumo.textContent = `Acurácia nas ${dados.length} fotos: Qwen puro ${percentual("puro_acertos")}% · QLoRA ${percentual("qlora_acertos")}% · Espacial ${percentual("acertos")}%.`;
 }
 const angulo = document.getElementById("angulo");
 const vistas = [];
@@ -88,7 +440,7 @@ function desenhar(canvas, grade, graus) {
   const rad = graus * Math.PI / 180, cos = Math.cos(rad), sen = Math.sin(rad);
   const profundidade = (x, y) => x * sen + y * cos;
   const projetar = (x, y, z) => [175 + 29 * (x * cos - y * sen), 155 + 13 * profundidade(x, y) - z];
-  function face(pontos, cor) {
+  function face(pontos, cor, contorno = "#4b62567a") {
     ctx.beginPath();
     pontos.forEach(([x, y, z], i) => {
       const [px, py] = projetar(x, y, z);
@@ -100,7 +452,7 @@ function desenhar(canvas, grade, graus) {
       ctx.fillStyle = cor;
       ctx.fill();
     }
-    ctx.strokeStyle = "#4b62567a";
+    ctx.strokeStyle = contorno;
     ctx.stroke();
   }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -115,7 +467,172 @@ function desenhar(canvas, grade, graus) {
     }
     face([[x,y,z],[x1,y,z],[x1,y1,z],[x,y1,z]], topo);
   }
-  face([[0,0,100],[24,0,100],[24,6,100],[0,6,100]]);
+  ctx.save();
+  ctx.lineWidth = 2;
+  face([[0,0,100],[24,0,100],[24,6,100],[0,6,100]], null, "#285b38");
+  ctx.setLineDash([8, 5]);
+  face([[0,0,50],[24,0,50],[24,6,50],[0,6,50]], null, "#b8640a");
+  ctx.restore();
+  if (canvas.dataset.celula !== undefined) {
+    const i = Number(canvas.dataset.celula);
+    const x = i % 24, y = Math.floor(i / 24), z = grade[i] ?? 0;
+    ctx.save();
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (const [j, canto] of [[x,y], [x+1,y], [x+1,y+1], [x,y+1]].entries()) {
+      const [px, py] = projetar(...canto, z);
+      if (j === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = "#a00046";
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+const numero = new Intl.NumberFormat("pt-BR", {maximumFractionDigits: 2});
+const faixasCarga = [["B", "Baixa"], ["C", "Intermediária"], ["D", "Alta"]];
+
+function relatorio(itens, titulo) {
+  const painel = document.createElement("details");
+  painel.className = "metricas";
+  const resumo = document.createElement("summary");
+  resumo.textContent = titulo;
+  painel.append(resumo);
+  let piso = 0, pisoCorreto = 0, cana = 0, canaCorreta = 0;
+  const grupos = Object.fromEntries(faixasCarga.map(([classe]) => [
+    classe, {total: 0, previstas: 0, absoluto: 0, vies: 0, fora: 0}
+  ]));
+  for (const item of itens) {
+    item.classes_anotadas.forEach((classe, i) => {
+      const prevista = item.classes_previstas[i];
+      if (classe === "A") {
+        piso++;
+        if (prevista === "A") pisoCorreto++;
+      }
+      const grupo = grupos[classe];
+      if (!grupo) return;
+      cana++;
+      if (["B", "C", "D"].includes(prevista)) canaCorreta++;
+      grupo.total++;
+      const altura = item.previsto[i], faixa = item.faixas[i];
+      if (!Number.isFinite(altura) || !faixa) return;
+      grupo.previstas++;
+      const erro = altura - item.anotacao[i];
+      grupo.absoluto += Math.abs(erro);
+      grupo.vies += erro;
+      grupo.fora += Math.max(faixa[0] - altura, altura - faixa[1], 0);
+    });
+  }
+  const presenca = document.createElement("p");
+  presenca.textContent = `Piso identificado: ${pisoCorreto}/${piso}. ` +
+    `Cana identificada, em qualquer altura: ${canaCorreta}/${cana}.`;
+  painel.append(presenca);
+  const tabela = document.createElement("table");
+  tabela.innerHTML = `<thead><tr><th>Altura anotada</th><th>Com previsão</th>
+    <th>Sem previsão</th><th>Erro absoluto médio (pp)</th>
+    <th>Viés médio (pp)</th><th>Erro médio fora da faixa (pp)</th></tr></thead>`;
+  const corpo = tabela.createTBody();
+  for (const [classe, nome] of faixasCarga) {
+    const g = grupos[classe];
+    const media = soma => g.previstas ? numero.format(soma / g.previstas) : "—";
+    const linha = corpo.insertRow();
+    const cabecalho = document.createElement("th");
+    cabecalho.scope = "row";
+    cabecalho.textContent = nome;
+    linha.append(cabecalho);
+    for (const valor of [g.previstas, g.total - g.previstas, media(g.absoluto),
+                         media(g.vies), media(g.fora)]) {
+      linha.insertCell().textContent = valor;
+    }
+  }
+  painel.append(tabela);
+  return painel;
+}
+
+// Projeta o quadrado unitário no quadrilátero anotado da foto.
+function projetorFoto([a, b, c, d]) {
+  const dx1 = b[0] - c[0], dx2 = d[0] - c[0];
+  const dy1 = b[1] - c[1], dy2 = d[1] - c[1];
+  const sx = a[0] - b[0] + c[0] - d[0];
+  const sy = a[1] - b[1] + c[1] - d[1];
+  const det = dx1 * dy2 - dx2 * dy1;
+  if (Math.abs(det) < 1e-12) return null;
+  const g = (sx * dy2 - dx2 * sy) / det;
+  const h = (dx1 * sy - sx * dy1) / det;
+  return (u, v) => [0, 1].map(k =>
+    (a[k] + u * (b[k] * (1 + g) - a[k]) + v * (d[k] * (1 + h) - a[k])) /
+    (1 + g * u + h * v)
+  );
+}
+
+function marcador(img, projetar) {
+  const caixa = document.createElement("div");
+  caixa.className = "foto-marcada";
+  img.replaceWith(caixa);
+  caixa.append(img);
+  caixa.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 1 1"
+    preserveAspectRatio="none" aria-hidden="true"><polygon fill="#ffcf4033"
+    stroke="#a00046" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>`);
+  const poligono = caixa.querySelector("polygon");
+  return (x, y) => {
+    const pontos = [[x,y], [x+1,y], [x+1,y+1], [x,y+1]];
+    poligono.setAttribute("points", pontos.map(([col, lin]) =>
+      projetar(col / 24, lin / 6).join(",")).join(" "));
+  };
+}
+
+function seletor(painel, nome, tamanho) {
+  const label = document.createElement("label");
+  label.append(nome + " ");
+  const select = document.createElement("select");
+  for (let i = 1; i <= tamanho; i++) select.add(new Option(String(i), String(i)));
+  label.append(select);
+  painel.append(label);
+  return select;
+}
+
+function revisar(artigo, item, imagens, modelos) {
+  const painel = document.createElement("div");
+  painel.className = "revisao";
+  const linha = seletor(painel, "Fileira", 6);
+  const coluna = seletor(painel, "Coluna", 24);
+  const leitura = document.createElement("output");
+  painel.append(leitura);
+  artigo.querySelector("h2").after(painel);
+  const marcadores = [];
+  const projetar = item.cantos?.length === 4 && projetorFoto(item.cantos);
+  if (projetar) marcadores.push(marcador(imagens[0], projetar));
+  if (imagens[1] && item.retificada && !item.grade) {
+    marcadores.push(marcador(imagens[1], (u, v) => [u, v]));
+  }
+  function selecionar() {
+    const x = Number(coluna.value) - 1, y = Number(linha.value) - 1;
+    const i = y * 24 + x, faixa = item.faixas[i], altura = item.previsto[i];
+    const referencia = faixa ? `${numero.format(faixa[0])}–${numero.format(faixa[1])}%` : "sem altura";
+    const previsao = Number.isFinite(altura) ? `${numero.format(altura)}%` : "sem altura";
+    let posicao = "";
+    if (faixa && Number.isFinite(altura)) {
+      if (altura < faixa[0]) posicao = ` · ${numero.format(faixa[0] - altura)} pp abaixo`;
+      else if (altura > faixa[1]) posicao = ` · ${numero.format(altura - faixa[1])} pp acima`;
+      else posicao = " · dentro da faixa";
+    }
+    leitura.textContent = `Faixa anotada: ${referencia} · Espacial: ${previsao}${posicao}`;
+    for (const marcar of marcadores) marcar(x, y);
+    for (const [canvas, grade] of modelos) {
+      canvas.dataset.celula = String(i);
+      desenhar(canvas, grade, Number(angulo.value));
+    }
+  }
+  painel.addEventListener("change", selecionar);
+  selecionar();
+}
+
+const avaliadas = dados.filter(item => !item.erro && item.classes_anotadas &&
+  item.classes_previstas && item.anotacao && item.previsto && item.faixas);
+if (avaliadas.length) {
+  document.getElementById("fotos").before(relatorio(avaliadas, "Detecção e altura no conjunto avaliado"));
 }
 
 for (const item of dados) {
@@ -133,7 +650,7 @@ for (const item of dados) {
     document.getElementById("fotos").append(artigo);
     continue;
   }
-  const comparar = Boolean(item.qlora);
+  const comparar = Boolean(item.qlora) && !apenasQLoRA;
   const anotada = Boolean(item.anotacao);
   const temPuro = Boolean(item.puro);
   const quatro = anotada && temPuro;
@@ -148,17 +665,18 @@ for (const item of dados) {
     ${anotada ? `<figure><canvas width="920" height="515" role="img" aria-label="3D da anotação"></canvas>
       <figcaption>Anotação · ponto médio das faixas</figcaption></figure>` : ""}
     ${temPuro ? `<figure><canvas width="920" height="515" role="img" aria-label="3D do Qwen puro"></canvas>
-      <figcaption>Qwen3-VL-4B puro${anotada ? ` · ${item.puro_acertos}/${item.total} células corretas` : ""}${duracaoModelo(item, "puro_s")}</figcaption></figure>` : ""}
+      <figcaption>Qwen puro${anotada ? ` · ${item.puro_acertos}/${item.total} células corretas` : ""}${duracaoModelo(item, "puro_s")}</figcaption></figure>` : ""}
     ${comparar ? `<figure><canvas width="920" height="515" role="img" aria-label="3D do QLoRA"></canvas>
-      <figcaption>Qwen3-VL-4B com QLoRA${anotada ? ` · ${item.qlora_acertos}/${item.total} células corretas` : ""}${duracaoModelo(item, "qlora_s")}</figcaption></figure>` : ""}
-    <figure><canvas width="920" height="515" role="img" aria-label="3D da previsão"></canvas>
-      <figcaption>${comparar ? `Modelo espacial 4B${anotada ? ` · ${item.acertos}/${item.total} células corretas` : " · campeão"}` : "Previsão · alturas representativas das classes"}${duracaoModelo(item, "espacial_s")}</figcaption></figure>
+      <figcaption>QLoRA${anotada ? ` · ${item.qlora_acertos}/${item.total} células corretas` : ""}${duracaoModelo(item, "qlora_s")}</figcaption></figure>` : ""}
+    <figure class="${comparar ? "campeao" : ""}"><canvas width="920" height="515" role="img" aria-label="3D da previsão"></canvas>
+      <figcaption>${comparar ? `Modelo espacial 4B · Campeão${anotada ? ` · ${item.acertos}/${item.total} células corretas` : ""}` : "QLoRA · alturas representativas das classes"}${duracaoModelo(item, "espacial_s")}</figcaption></figure>
     </div>`;
   artigo.querySelector("h2").textContent = anotada ? `${item.nome} · ${item.acertos}/${item.total} células corretas` : item.nome;
   const img = artigo.querySelector("img");
   img.src = item.imagem;
   img.alt = item.nome;
   const canvases = artigo.querySelectorAll("canvas");
+  const inicioVistas = vistas.length;
   let indice = 0;
   if (anotada) {
     vistas.push([canvases[indice++], item.anotacao]);
@@ -171,6 +689,9 @@ for (const item of dados) {
     vistas.push([canvases[indice++], item.qlora]);
   }
   vistas.push([canvases[indice], item.previsto]);
+  if (avaliadas.includes(item)) {
+    revisar(artigo, item, artigo.querySelectorAll("img"), vistas.slice(inicioVistas));
+  }
   document.getElementById("fotos").append(artigo);
 }
 
@@ -179,5 +700,777 @@ function atualizar() {
 }
 angulo.addEventListener("input", atualizar);
 atualizar();
+
+const significados = {
+  A: "Piso exposto", B: "Cana baixa · até 30%", C: "Cana entre 30% e 75%",
+  D: "Cana a partir de 75%", E: "Região ilegível", F: "Fora da carroceria"
+};
+
+function medida(nome, letra, altura, campeao = false) {
+  const valor = Number.isFinite(altura) ? `${numero.format(altura)}%` : "Sem altura";
+  const largura = Number.isFinite(altura) ? Math.min(100, Math.max(0, altura)) : 0;
+  return `<div class="medida ${campeao ? "campeao" : ""}">
+    <span>${nome} ${letra || ""}</span><strong>${valor}</strong>
+    <div class="escala"><i style="width:${largura}%"></i></div>
+  </div>`;
+}
+
+function desenharGrade(tela, imagem, projetar, indice, modo, cantos) {
+  const ctx = tela.getContext("2d");
+  const {width, height} = tela;
+  ctx.drawImage(imagem, 0, 0, width, height);
+  const ponto = (u, v) => {
+    const [x, y] = projetar(u, v);
+    return [x * width, y * height];
+  };
+  function linha(a, b) {
+    ctx.beginPath();
+    ctx.moveTo(...a);
+    ctx.lineTo(...b);
+    ctx.stroke();
+  }
+  if (modo === "foto") return;
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#36baff";
+  if (modo !== "cantos") {
+    for (let x = 0; x <= 24; x++) linha(ponto(x / 24, 0), ponto(x / 24, 1));
+    for (let y = 0; y <= 6; y++) linha(ponto(0, y / 6), ponto(1, y / 6));
+    const x = indice % 24, y = Math.floor(indice / 24);
+    ctx.beginPath();
+    for (const [u, v] of [[x,y], [x+1,y], [x+1,y+1], [x,y+1]]) {
+      ctx.lineTo(...ponto(u / 24, v / 6));
+    }
+    ctx.closePath();
+    ctx.fillStyle = "#ffdd4380";
+    ctx.fill();
+    ctx.strokeStyle = "#a00046";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    if (modo === "ordem") {
+      ctx.strokeStyle = "#ffde54";
+      ctx.lineWidth = 4;
+      linha(ponto(0, (y + .5) / 6), ponto((x + .5) / 24, (y + .5) / 6));
+    }
+  }
+  if (!cantos) return;
+  cantos.forEach(([x, y], i) => {
+    const [u, v] = cantos[(i + 1) % 4];
+    ctx.strokeStyle = "#ffcf40";
+    ctx.lineWidth = 4;
+    linha([x * width, y * height], [u * width, v * height]);
+  });
+  cantos.forEach(([x, y], i) => {
+    ctx.beginPath();
+    ctx.arc(x * width, y * height, 14, 0, 2 * Math.PI);
+    ctx.fillStyle = ["#ffad37", "#7fe279", "#fff", "#fff"][i];
+    ctx.fill();
+    ctx.fillStyle = "#172b23";
+    ctx.font = "bold 18px system-ui";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(i + 1), x * width, y * height);
+  });
+}
+
+function corrigirPerspectiva(imagem, projetar) {
+  const origem = document.createElement("canvas");
+  origem.width = imagem.naturalWidth;
+  origem.height = imagem.naturalHeight;
+  const ctx = origem.getContext("2d");
+  ctx.drawImage(imagem, 0, 0);
+  const pixels = ctx.getImageData(0, 0, origem.width, origem.height).data;
+  const destino = document.createElement("canvas");
+  destino.width = 960;
+  destino.height = 240;
+  const saida = destino.getContext("2d");
+  const mapa = saida.createImageData(destino.width, destino.height);
+  for (let y = 0; y < destino.height; y++) {
+    for (let x = 0; x < destino.width; x++) {
+      const [u, v] = projetar((x + .5) / destino.width, (y + .5) / destino.height);
+      const col = Math.floor(u * origem.width), lin = Math.floor(v * origem.height);
+      if (col < 0 || lin < 0 || col >= origem.width || lin >= origem.height) continue;
+      const inicio = 4 * (lin * origem.width + col);
+      mapa.data.set(pixels.subarray(inicio, inicio + 4), 4 * (y * destino.width + x));
+    }
+  }
+  saida.putImageData(mapa, 0, 0);
+  return destino;
+}
+
+const ideias = {
+  puro: {
+    titulo: "Será que basta pedir ao Qwen?",
+    pergunta: "Queríamos saber se um modelo que já entende imagens conseguiria estimar a carga sem aprender com nossas fotos.",
+    etapas: ["Marcar a carroceria", "Pedir uma letra por trecho", "Converter letras em alturas"],
+    limite: "O modelo escolhe uma faixa. Duas alturas diferentes podem virar a mesma coluna no gráfico."
+  },
+  qlora: {
+    titulo: "E se ensinássemos o Qwen com exemplos?",
+    pergunta: "Queríamos que o modelo aprendesse a distinguir o piso da cana e a reconhecer as faixas de altura usadas no projeto.",
+    etapas: ["Foto com resposta humana", "Comparar com a tentativa", "Ajustar o modelo"],
+    limite: "O QLoRA muda como o Qwen escolhe as letras. A conversão de cada letra em altura continua fixa."
+  },
+  previsto: {
+    titulo: "Por que treinar uma rede de 585 mil parâmetros?",
+    pergunta: "O Qwen tem cerca de 4 bilhões de parâmetros e sabe interpretar imagens e texto. Para estimar a carga, já tínhamos uma parte pronta que sabia ler a foto. Precisávamos ensinar uma rede a interpretar essa leitura para cada trecho da carroceria.",
+    etapas: ["Qwen lê a imagem", "Rede pequena analisa os trechos", "Altura por célula"],
+    limite: "Mantivemos o encoder visual do Qwen fixo e treinamos o classificador espacial com 584.677 parâmetros. O localizador dos cantos é outra rede, treinada separadamente."
+  }
+};
+
+function mostrarIdeia(visual, metodo) {
+  const ideia = ideias[metodo];
+  visual.innerHTML = `<h3>${ideia.titulo}</h3><p>${ideia.pergunta}</p>
+    <div class="fluxo">${ideia.etapas.map(etapa => `<span>${etapa}</span>`).join("<b>→</b>")}</div>
+    <p>${ideia.limite}</p>`;
+  const exemplos = {
+    puro: "Se o Qwen escolher B, desenhamos 20% da lateral. Em uma carroceria de 2 metros, isso representa 40 cm de cana.",
+    qlora: "Imagine que o Qwen veja cana onde há piso. A anotação ensina que a resposta esperada é A. Nas próximas etapas, veja como o ajuste usa esse exemplo.",
+    previsto: "Uma célula com 40% e outra com 60% podem receber a mesma letra C. A rede de altura pode estimar os dois valores separadamente."
+  };
+  const exemplo = document.createElement("p");
+  exemplo.className = "experimento";
+  exemplo.textContent = exemplos[metodo];
+  visual.append(exemplo);
+  if (metodo === "previsto") {
+    visual.insertAdjacentHTML("beforeend", `
+      <h3>O que ganhamos com essa escolha?</h3>
+      <p>O Qwen puro e o QLoRA escolhem uma letra por trecho. A rede espacial aprende diretamente com as faixas de altura anotadas e pode devolver um percentual diferente para cada quadrado.</p>
+      <p>Como o encoder permanece fixo, podemos guardar os mapas das fotos e reutilizá-los em novos treinos. Isso evita repetir a leitura das imagens a cada época.</p>
+      <details class="ficha">
+        <summary>Como construímos a rede e quais configurações usamos?</summary>
+        <p>Uma rede neural aprende ajustando números chamados parâmetros. Nesta rede, cada camada transforma as informações recebidas até chegar às três decisões sobre a carga.</p>
+        <dl>
+          <dt>Biblioteca</dt><dd>PyTorch, com módulos de <code>torch.nn</code>. O encoder visual vem da biblioteca Transformers.</dd>
+          <dt>Entrada local</dt><dd>5.120 características por célula. São 2.560 de cada vista.</dd>
+          <dt>Contexto</dt><dd>Outras 5.120 características resumem as duas imagens inteiras.</dd>
+          <dt>Redução</dt><dd>Uma camada reduz o trecho a 48 valores. Outra reduz o contexto a 48. A rede reúne os 96 valores.</dd>
+          <dt>Vizinhança</dt><dd>Duas convoluções de 3 × 3 analisam cada trecho junto com os vizinhos. Cada camada produz 64 canais.</dd>
+          <dt>Regularização</dt><dd>GroupNorm com 8 grupos, LayerNorm no contexto, ativação GELU e Dropout2d de 10% durante o treino.</dd>
+          <dt>Saída</dt><dd>Cinco números por célula. Três pontuações de visibilidade, uma de presença de cana e uma altura entre 0% e 100%.</dd>
+          <dt>Treino de referência</dt><dd>40 épocas, lotes de 4 fotos, otimizador AdamW, taxa de aprendizado 0,0005, decaimento de pesos 0,001 e semente 42.</dd>
+        </dl>
+        <p class="nota">Configuração do classificador de altura de referência. Os 584.677 parâmetros incluem as camadas de projeção, normalização e convolução. A contagem exclui o encoder e o localizador.</p>
+      </details>`);
+  }
+}
+
+function mostrarAdaptadores(visual, quantizado) {
+  if (quantizado) {
+    visual.innerHTML = `<h3>Por que usamos QLoRA em vez de LoRA?</h3>
+      <p>O LoRA reduz a quantidade de números que precisamos treinar. Mesmo assim, o computador precisa manter o Qwen original na memória para processar cada foto.</p>
+      <p>Escolhemos o QLoRA para reduzir também o espaço ocupado por esses pesos na GPU. O Q significa quantização, uma forma de guardar os números com menos bits.</p>
+      <div class="experimento">
+        <strong>Exemplo com 4 bilhões de pesos</strong>
+        <p>LoRA com base em 16 bits · cerca de 8 GB</p>
+        <div class="barra"><i style="width:100%"></i></div>
+        <p>QLoRA com base em 4 bits · cerca de 2 GB</p>
+        <div class="barra"><i style="width:25%"></i></div>
+        <p class="nota">Comparação teórica só dos pesos. O consumo real inclui imagens, cálculos, adaptadores e dados auxiliares.</p>
+      </div>
+      <p>Na leitura da foto, o programa recupera aproximações dos pesos para fazer os cálculos. O treino continua ajustando os adaptadores LoRA.</p>
+      <details class="ficha"><summary>Configuração usada no projeto</summary>
+        <dl>
+          <dt>Modelo original</dt><dd>Quantização NF4 em 4 bits com dupla quantização, pela biblioteca bitsandbytes.</dd>
+          <dt>Cálculos</dt><dd>bfloat16 na GPU.</dd>
+          <dt>Adaptadores</dt><dd>PEFT, posto 8, escala alfa 16 e dropout de 5%.</dd>
+          <dt>Treino</dt><dd>AdamW, taxa de aprendizado 0,0002.</dd>
+        </dl>
+      </details>`;
+    return;
+  }
+  visual.innerHTML = `<h3>Como o LoRA muda uma resposta?</h3>
+    <p>O Qwen já aprendeu a interpretar fotos. Para adaptá-lo ao nosso problema, acrescentamos um caminho de cálculo que aprende pequenas correções com as anotações.</p>
+    <div class="adaptacao">
+      <div class="fixo"><strong>Caminho original</strong><div class="pesos"></div>
+        <p>O Qwen processa a informação com os pesos que já aprendeu. Esses números ficam fixos.</p></div>
+      <div class="ajuste"><strong>Caminho LoRA</strong><div class="pesos pequenos"></div>
+        <p>A mesma informação passa por duas tabelas menores. O treinamento ajusta os números dessas tabelas.</p></div>
+    </div>
+    <div class="mapa-visual">Resultado da camada = cálculo original + correção do LoRA
+      <small>As camadas seguintes usam esse resultado para decidir a resposta.</small>
+    </div>
+    <div class="exemplo-lora">
+      <h3>Exemplo · o piso está exposto</h3>
+      <p>A resposta correta é A. Imagine que o Qwen favoreça B, que indica cana baixa.</p>
+      <table>
+        <thead><tr><th>Resposta</th><th>Original</th><th>Após o ajuste</th></tr></thead>
+        <tbody><tr><td>A · Piso</td><td>2,0</td><td data-piso>2,0</td></tr>
+          <tr><td>B · Cana</td><td>2,4</td><td data-cana>2,4</td></tr></tbody>
+      </table>
+      <button type="button" aria-pressed="false">Mostrar efeito do ajuste</button>
+      <p data-resposta aria-live="polite">O modelo escolhe B porque tem a maior pontuação.</p>
+      <p class="nota">Pontuações ilustrativas de duas letras. O LoRA altera cálculos internos do modelo, que por sua vez mudam as pontuações finais.</p>
+    </div>
+    <details class="ficha"><summary>Por que o nome LoRA?</summary>
+      <p>LoRA significa adaptação de baixo posto. Uma tabela grande de 100 por 100 teria 10.000 números. Podemos representar uma correção com duas tabelas de 100 por 8 e 8 por 100, somando 1.600 números treináveis.</p>
+      <p>O 8 é o posto escolhido no projeto. Aplicamos os adaptadores às operações de consulta e valor da atenção na parte de linguagem do Qwen.</p>
+    </details>`;
+  const botao = visual.querySelector(".exemplo-lora button");
+  botao.onclick = () => {
+    const ajustado = botao.getAttribute("aria-pressed") !== "true";
+    botao.setAttribute("aria-pressed", String(ajustado));
+    botao.textContent = ajustado ? "Voltar à resposta original" : "Mostrar efeito do ajuste";
+    visual.querySelector("[data-piso]").textContent = ajustado ? "3,1" : "2,0";
+    visual.querySelector("[data-cana]").textContent = ajustado ? "2,2" : "2,4";
+    visual.querySelector("[data-resposta]").textContent = ajustado
+      ? "Depois do ajuste, A tem a maior pontuação. O modelo identifica piso exposto."
+      : "O modelo escolhe B porque tem a maior pontuação.";
+  };
+}
+
+function mostrarMarcacaoTreino(visual, metodo) {
+  if (!exemploTreino) {
+    visual.innerHTML = `<h3>Como preparamos os exemplos</h3>
+      <p>Uma pessoa marca os quatro cantos e classifica cada trecho da carroceria. Para a cana, registra também uma faixa de altura.</p>
+      <p>Esta galeria contém apenas as fotos de previsão. A marcação de treino está disponível nas galerias geradas com a divisão de treino e teste.</p>`;
+    return;
+  }
+  const treino = exemploTreino;
+  visual.innerHTML = `<h3>Uma das ${treino.total} fotos de treino</h3>
+    <p class="nota" data-nome-treino></p>
+    <p>${metodo === "qlora"
+      ? "O Qwen recebe a foto com a grade azul. As letras são as respostas esperadas durante o treino."
+      : "Os quatro cantos ensinam o localizador. As marcações por célula ensinam a rede de altura."}</p>
+    <div class="experimento">
+      <label><input type="checkbox" checked> Mostrar respostas anotadas</label>
+      <canvas aria-label="Foto de treino com grade e anotações"></canvas>
+      <output></output>
+      <p class="nota">Clique em um quadrado para ver a resposta marcada pela pessoa.</p>
+    </div>`;
+  visual.querySelector("[data-nome-treino]").textContent = treino.nome;
+  const tela = visual.querySelector("canvas");
+  const ctx = tela.getContext("2d");
+  const letras = visual.querySelector('input[type="checkbox"]');
+  const imagem = new Image();
+  const projetar = projetorFoto(treino.cantos);
+  const primeira = treino.classes.findIndex(c => ["B", "C", "D"].includes(c));
+  let indice = primeira < 0 ? 0 : primeira;
+  function ponto(u, v) {
+    const [x, y] = projetar(u, v);
+    return [x * tela.width, y * tela.height];
+  }
+  function atualizar() {
+    if (!imagem.naturalWidth) return;
+    ctx.drawImage(imagem, 0, 0);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 12px system-ui";
+    treino.classes.forEach((letra, i) => {
+      const x = i % 24, y = Math.floor(i / 24);
+      const [px, py] = ponto((x + .5) / 24, (y + .5) / 6);
+      if (letras.checked && letra) {
+        ctx.fillStyle = "#10271dcc";
+        ctx.fillRect(px - 6, py - 8, 12, 16);
+        ctx.fillStyle = "white";
+        ctx.fillText(letra, px, py);
+      }
+      if (i !== indice) return;
+      ctx.beginPath();
+      for (const [u, v] of [[x,y], [x+1,y], [x+1,y+1], [x,y+1]]) {
+        ctx.lineTo(...ponto(u / 24, v / 6));
+      }
+      ctx.closePath();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#ffcf40";
+      ctx.stroke();
+    });
+    const letra = treino.classes[indice];
+    const altura = treino.alturas[indice];
+    visual.querySelector("output").textContent =
+      (letras.checked ? `${letra || "—"} · ${significados[letra] || "Sem anotação"}` : "Grade de entrada") +
+      (letras.checked && Number.isFinite(altura) ? ` · Referência ${numero.format(altura)}%` : "");
+  }
+  imagem.onload = () => {
+    tela.width = imagem.naturalWidth;
+    tela.height = imagem.naturalHeight;
+    atualizar();
+  };
+  imagem.src = treino.imagem;
+  letras.onchange = atualizar;
+  tela.onclick = evento => {
+    const caixa = tela.getBoundingClientRect();
+    const x = (evento.clientX - caixa.left) * tela.width / caixa.width;
+    const y = (evento.clientY - caixa.top) * tela.height / caixa.height;
+    for (let i = 0; i < 144; i++) {
+      const col = i % 24, lin = Math.floor(i / 24);
+      const area = new Path2D();
+      for (const [u, v] of [[col,lin], [col+1,lin], [col+1,lin+1], [col,lin+1]]) {
+        area.lineTo(...ponto(u / 24, v / 6));
+      }
+      area.closePath();
+      if (ctx.isPointInPath(area, x, y)) {
+        indice = i;
+        atualizar();
+        break;
+      }
+    }
+  };
+}
+
+function mostrarTreinoQLoRA(visual) {
+  visual.innerHTML = `<h3>Como o Qwen aprende com uma foto</h3>
+    <div class="passo-treino"><strong>1. Preparar a pergunta</strong>
+      <p>Enviamos a foto com a grade azul, o prompt e 144 espaços de resposta. Cada espaço corresponde a um quadrado.</p></div>
+    <div class="passo-treino"><strong>2. Comparar com a marcação humana</strong>
+      <p>Para cada espaço, o Qwen atribui uma pontuação a cada letra. O treinamento usa a letra anotada para calcular o erro.</p></div>
+    <div class="passo-treino"><strong>3. Corrigir os adaptadores</strong>
+      <p>Se a pessoa marcou A e o modelo favoreceu B, o ajuste procura aumentar a pontuação de A em exemplos parecidos.</p></div>
+    <div class="passo-treino"><strong>4. Repetir com outras fotos</strong>
+      <p>Uma passagem pelo conjunto de treino é uma época. O programa embaralha as fotos e dá pesos diferentes às classes para compensar a frequência de cada uma.</p></div>
+    <p>Na etapa Teste real, clique em uma região para comparar as respostas dos modelos disponíveis.</p>`;
+  const exemplo = document.createElement("div");
+  visual.append(exemplo);
+  mostrarMarcacaoTreino(exemplo, "qlora");
+}
+
+function mostrarTreinoCantos(visual) {
+  visual.innerHTML = `<h3>Como ensinamos o localizador</h3>
+    <p>Na foto original, uma pessoa marca os quatro cantos da carroceria sempre na mesma ordem. A rede aprende a localizar cada ponto usando o mapa visual do Qwen.</p>
+    <p>O treino aproxima cada previsão do ponto marcado. No teste, medimos o erro em pixels e a sobreposição dos contornos.</p>`;
+  if (!exemploTreino) {
+    visual.insertAdjacentHTML("beforeend", "<p>Esta galeria não inclui uma foto do conjunto de treino.</p>");
+    return;
+  }
+  const figura = document.createElement("figure");
+  const tela = document.createElement("canvas");
+  const legenda = document.createElement("figcaption");
+  legenda.textContent = "Foto de treino do localizador. Os pontos numerados são as posições marcadas pela pessoa.";
+  const rotulo = document.createElement("label");
+  const controle = document.createElement("input");
+  controle.type = "checkbox";
+  controle.checked = true;
+  rotulo.append(controle, " Mostrar os quatro cantos anotados");
+  visual.append(rotulo);
+  figura.append(tela, legenda);
+  visual.append(figura);
+  const imagem = new Image();
+  imagem.onload = () => {
+    tela.width = imagem.naturalWidth;
+    tela.height = imagem.naturalHeight;
+    controle.onchange = () => desenharGrade(tela, imagem, projetorFoto(exemploTreino.cantos),
+      0, controle.checked ? "cantos" : "foto", exemploTreino.cantos);
+    controle.onchange();
+  };
+  imagem.src = exemploTreino.original;
+}
+
+function mostrarTreinoAltura(visual) {
+  visual.innerHTML = `<h3>Três perguntas para cada trecho</h3>
+    <div class="passo-treino"><strong>Visibilidade</strong>
+      <p>A anotação ensina a distinguir uma região legível, uma região ilegível e uma região fora da carroceria.</p></div>
+    <div class="passo-treino"><strong>Presença de cana</strong>
+      <p>Nos trechos legíveis, a rede aprende a distinguir cana de piso exposto.</p></div>
+    <div class="passo-treino"><strong>Altura percentual</strong>
+      <p>Onde há cana, a pessoa marca uma faixa de altura. O treino penaliza previsões fora da faixa e, com peso menor, a distância até o centro.</p></div>
+    <p>Exemplo. Se a marcação vai de 40% a 60%, uma previsão de 55% está dentro da faixa. Uma previsão de 70% fica 10 pontos percentuais acima dela.</p>`;
+}
+
+function resumoTeste(chave, classes) {
+  let total = 0, acertos = 0, alturas = 0, comparadas = 0, erro = 0;
+  for (const foto of dadosGuia) {
+    if (!foto.classes_anotadas || !foto[classes] || !foto[chave]) continue;
+    foto.classes_anotadas.forEach((alvo, i) => {
+      if (alvo != null) {
+        total++;
+        if (alvo === foto[classes][i]) acertos++;
+      }
+      const referencia = foto.anotacao?.[i], estimativa = foto[chave][i];
+      if (!Number.isFinite(referencia)) return;
+      alturas++;
+      if (!Number.isFinite(estimativa)) return;
+      comparadas++;
+      erro += Math.abs(referencia - estimativa);
+    });
+  }
+  return {total, acertos, alturas, comparadas, erro};
+}
+
+function mostrarValidacao(visual, item, metodo, indice, selecionarCelula) {
+  const classes = {puro: "classes_puro", qlora: "classes_qlora", previsto: "classes_previstas"};
+  const avaliadas = dadosGuia.filter(foto => foto.classes_anotadas && foto[classes[metodo]]);
+  if (!avaliadas.length) {
+    visual.innerHTML = `<h3>Como validar em fotos novas?</h3>
+      <p>Uma pessoa precisa marcar os cantos e a faixa de altura de cada célula. Depois, comparamos as previsões com essas anotações.</p>
+      <p>Esta galeria contém previsões sem referência. Para testar a generalização, reserve fotos de passagens independentes.</p>`;
+    return;
+  }
+  const resultados = metodos.filter(([chave]) => chave === metodo).map(([chave, nome]) => {
+    const r = resumoTeste(chave, classes[chave]);
+    if (!r.total) return "";
+    const taxa = 100 * r.acertos / r.total;
+    const erro = r.comparadas ? `${numero.format(r.erro / r.comparadas)} pontos percentuais` : "Sem comparação";
+    return `<div class="resultado">
+      <strong>${nome} · ${numero.format(taxa)}% de acerto</strong>
+      <div class="barra"><i class="${chave === "previsto" ? "ouro" : ""}" style="width:${taxa}%"></i></div>
+      <small>${r.acertos} de ${r.total} classes corretas</small>
+      <small>Erro médio de altura · ${erro}</small>
+      <small>Alturas comparadas · ${r.comparadas} de ${r.alturas} anotadas</small>
+    </div>`;
+  }).join("");
+  visual.innerHTML = `<h3>Como testamos o modelo</h3>
+    <p>Separamos fotos para teste. O modelo faz a previsão e só depois comparamos cada resposta com a anotação humana.</p>
+    <div class="experimento">
+      <strong>Mapa de acertos desta foto</strong>
+      <div class="legenda">
+        <span style="--cor:#397854">Acerto</span>
+        <span style="--cor:#b95837">Erro</span>
+        <span style="--cor:#bbc4be">Sem referência</span>
+      </div>
+      <div class="mapa"></div>
+      <output></output>
+      <p class="nota">Clique em um quadrado para localizar o trecho na foto.</p>
+    </div>
+    <h3>Resultado deste modelo nas ${avaliadas.length} fotos avaliadas</h3>
+    ${resultados}
+    <p class="nota">Acerto significa escolher a mesma classe da anotação. Para a altura, calculamos a diferença absoluta entre previsão e referência. De 50% para 60% são 10 pontos percentuais.</p>
+    <p class="nota">A comparação usa anotações visuais. Para validar a altura física, precisamos de medições na carroceria.</p>`;
+  const mapa = visual.querySelector(".mapa");
+  const respostas = item[classes[metodo]];
+  const anotadas = item.classes_anotadas;
+  for (let i = 0; i < 144; i++) {
+    const botao = document.createElement("button");
+    const alvo = anotadas?.[i], resposta = respostas?.[i];
+    botao.type = "button";
+    botao.className = alvo == null ? "ausente" : alvo === resposta ? "acerto" : "erro";
+    botao.setAttribute("aria-pressed", String(i === indice));
+    botao.title = `Quadrado ${i + 1} · ${botao.className}`;
+    botao.setAttribute("aria-label", botao.title);
+    botao.onclick = () => selecionarCelula(i);
+    mapa.append(botao);
+  }
+  const alvo = anotadas?.[indice], resposta = respostas?.[indice];
+  visual.querySelector("output").textContent =
+    `Anotação ${alvo || "—"} · Modelo ${resposta || "—"} · ${significados[resposta] || "Sem resposta"}`;
+}
+
+function mostrarEncoder(visual, imagem, projetar, indice) {
+  visual.innerHTML = `<h3>O que o encoder visual faz?</h3>
+    <p>O encoder é a parte do Qwen que lê a imagem. Ele divide a foto em pequenas regiões e analisa como cada uma se relaciona com o restante da cena.</p>
+    <figure><canvas width="480" height="210" aria-label="Trecho ampliado da foto"></canvas>
+      <figcaption>Trecho da foto selecionado em rosa</figcaption></figure>
+    <div class="mapa-visual">Encoder visual do Qwen
+      <small>24 blocos de processamento · 2.560 características por posição</small>
+    </div>
+    <h3>O que muda entre as duas imagens?</h3>
+    <div class="passo-treino"><strong>Foto original</strong>
+      <p>Imagine a cana encostada na lateral. A foto mostra a borda da carroceria, a inclinação da câmera e a posição da cana em relação à borda.</p></div>
+    <div class="passo-treino"><strong>Vista corrigida</strong>
+      <p>O mesmo trecho aparece alinhado à grade. Fica mais fácil associar a textura da cana ou do piso à posição exata que queremos analisar.</p></div>
+    <p>Essas pistas ficam distribuídas em padrões de números. Cada posição do mapa tem 2.560 valores. A rede aprende quais combinações ajudam a reconhecer a carga.</p>
+    <p class="nota">O recorte acima mostra a região da foto. Os mapas internos do encoder não são gravados na galeria.</p>`;
+  recortarTrecho(visual.querySelector("canvas"), imagem, projetar, indice);
+}
+
+function recortarTrecho(tela, imagem, projetar, indice) {
+  const x = indice % 24, y = Math.floor(indice / 24);
+  const [u, v] = projetar((x + .5) / 24, (y + .5) / 6);
+  const largura = imagem.naturalWidth || imagem.width;
+  const altura = imagem.naturalHeight || imagem.height;
+  const w = largura / 5, h = w * tela.height / tela.width;
+  const sx = Math.max(0, Math.min(largura - w, u * largura - w / 2));
+  const sy = Math.max(0, Math.min(altura - h, v * altura - h / 2));
+  const ctx = tela.getContext("2d");
+  ctx.drawImage(imagem, sx, sy, w, h, 0, 0, tela.width, tela.height);
+  ctx.strokeStyle = "#ffcf40";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (const [a, b] of [[x,y], [x+1,y], [x+1,y+1], [x,y+1]]) {
+    const [px, py] = projetar(a / 24, b / 6);
+    ctx.lineTo((px * largura - sx) * tela.width / w, (py * altura - sy) * tela.height / h);
+  }
+  ctx.closePath();
+  ctx.stroke();
+}
+
+function mostrarDuasVistas(visual, imagem, corrigida, projetar, indice) {
+  visual.innerHTML = `<h3>O mesmo trecho visto de duas formas</h3>
+    <p>Clique em um quadrado em qualquer uma das imagens. Os recortes abaixo acompanham a mesma região.</p>
+    <div class="recortes">
+      <figure><canvas width="320" height="180" aria-label="Trecho na foto original"></canvas>
+        <figcaption>Original · preserva a lateral, a perspectiva e o entorno</figcaption></figure>
+      <figure><canvas width="320" height="180" aria-label="Trecho na vista corrigida"></canvas>
+        <figcaption>Corrigida · alinha a carga à grade de 6 × 24</figcaption></figure>
+    </div>
+    <div class="mapa-visual">O mesmo encoder processa cada imagem separadamente
+      <small>Um mapa da foto original e outro da vista corrigida</small>
+    </div>
+    <div class="adaptacao">
+      <div><strong>Informação local</strong><p>O programa busca nos dois mapas os dados do quadrado selecionado.</p></div>
+      <div><strong>Contexto geral</strong><p>Também resume cada imagem inteira para situar o trecho na carroceria.</p></div>
+    </div>
+    <div class="mapa-visual">Rede de altura
+      <small>Combina os dados locais e o contexto para responder a três perguntas.</small>
+    </div>`;
+  const [original, retificada] = visual.querySelectorAll("canvas");
+  recortarTrecho(original, imagem, projetar, indice);
+  recortarTrecho(retificada, corrigida, (u, v) => [u, v], indice);
+}
+
+function mostrarSaidas(visual, item, indice) {
+  const classe = item.classes_previstas?.[indice];
+  const altura = item.previsto?.[indice];
+  const legivel = ["A", "B", "C", "D"].includes(classe);
+  const cana = ["B", "C", "D"].includes(classe);
+  const visibilidade = legivel ? "Legível" : classe === "E" ? "Ilegível" :
+    classe === "F" ? "Fora da carroceria" : "Sem resultado";
+  const presenca = legivel ? (cana ? "Sim" : "Piso exposto") : "Indeterminada";
+  const valor = Number.isFinite(altura) ? `${numero.format(altura)}%` : "Sem altura";
+  visual.innerHTML = `<h3>O que o campeão devolve</h3>
+    <p>As três saídas da rede são combinadas para decidir o que aparece no gráfico.</p>
+    <ol class="decisoes">
+      <li><strong>1. Visibilidade</strong><b>${visibilidade}</b>
+        <span>O trecho está dentro da carroceria e pode ser interpretado?</span></li>
+      <li><strong>2. Presença de cana</strong><b>${presenca}</b>
+        <span>Em uma região legível, a rede distingue cana de piso exposto.</span></li>
+      <li><strong>3. Altura percentual</strong><b>${valor}</b>
+        <span>${cana ? "A altura é medida em relação à lateral da carroceria." :
+          legivel ? "O piso exposto recebe altura zero." : "Regiões ilegíveis ou externas ficam cinza no gráfico."}</span></li>
+    </ol>
+    <p class="nota">A galeria registra a classe final e a altura. A visibilidade e a presença acima são interpretadas a partir da classe ${classe || "indisponível"}.</p>`;
+}
+
+function montarOficina(painel) {
+  const metodo = painel.dataset.metodo;
+  const fotos = dadosGuia.filter(item => !item.erro && item[metodo] && item.imagem &&
+    item.cantos?.length === 4 && projetorFoto(item.cantos));
+  if (!fotos.length) {
+    painel.textContent = "Esta execução não inclui fotos com os quatro cantos necessários para a demonstração.";
+    return;
+  }
+  painel.innerHTML = `
+    <nav aria-label="Navegação da demonstração">
+      <label>Foto de resultado <select></select></label>
+      <label>Etapa <select class="etapas"></select></label>
+      <button type="button">← Voltar</button>
+      <button type="button">Avançar →</button>
+    </nav>
+    <div class="progresso" aria-hidden="true"><i></i></div>
+    <div class="palco">
+      <div>
+        <figure><canvas aria-label="Foto da carroceria"></canvas><figcaption></figcaption></figure>
+        <figure hidden><canvas aria-label="Vista corrigida da carroceria"></canvas><figcaption></figcaption></figure>
+      </div>
+      <div class="painel-visual" aria-live="polite"></div>
+    </div>
+    <section class="experimento">
+      <h3>Resultado final da foto selecionada</h3>
+      <div class="palco">
+        <figure><canvas width="920" height="515" aria-label="Referência anotada em 3D"></canvas>
+          <figcaption>Anotação humana · ponto médio das faixas</figcaption></figure>
+        <figure class="${metodo === "previsto" ? "campeao" : ""}">
+          <canvas width="920" height="515" aria-label="Previsão do modelo em 3D"></canvas>
+          <figcaption>${metodo === "previsto" ? "Modelo espacial · Campeão" : metodo === "qlora" ? "QLoRA" : "Qwen puro"}</figcaption>
+        </figure>
+      </div>
+      <p class="nota">A célula em rosa corresponde à posição escolhida na foto. Use o controle de rotação para girar os gráficos.</p>
+    </section>`;
+  const selecionar = painel.querySelector("select");
+  let indiceSelecionado = 0;
+  const telas = painel.querySelectorAll(":scope > .palco canvas");
+  const legendas = painel.querySelectorAll(":scope > .palco figcaption");
+  const resultados = painel.querySelectorAll(":scope > .experimento canvas");
+  function mostrarResultado() {
+    if (!item) return;
+    resultados[0].parentElement.hidden = !item.anotacao;
+    for (const [grafico, grade] of [[resultados[0], item.anotacao], [resultados[1], item[metodo]]]) {
+      if (!grade) continue;
+      grafico.dataset.celula = String(indiceSelecionado);
+      desenhar(grafico, grade, Number(angulo.value));
+    }
+  }
+  angulo.addEventListener("input", mostrarResultado);
+  const visual = painel.querySelector(".painel-visual");
+  const [voltar, avancar] = painel.querySelectorAll("nav button");
+  const seletorEtapa = painel.querySelector(".etapas");
+  const progresso = painel.querySelector(".progresso i");
+  const etapas = painel.etapas;
+  etapas.forEach((nome, i) => {
+    seletorEtapa.add(new Option(`${i + 1} de ${etapas.length} · ${nome}`, i));
+  });
+  seletorEtapa.onchange = () => ir(Number(seletorEtapa.value));
+  fotos.forEach((item, i) => selecionar.add(new Option(`Foto ${dadosGuia.indexOf(item) + 1}`, i)));
+  let etapa = 0, item, imagem, corrigida, projetar, entradaQwen;
+  const plano = (u, v) => [u, v];
+  function ir(i) {
+    etapa = i;
+    atualizarGuia();
+  }
+  function carregar() {
+    item = fotos[Number(selecionar.value)];
+    projetar = projetorFoto(item.cantos);
+    corrigida = null;
+    entradaQwen = null;
+    if (item.entrada_qwen) {
+      const entrada = new Image();
+      entradaQwen = entrada;
+      entrada.onload = () => {
+        if (entradaQwen === entrada) atualizarGuia();
+      };
+      entrada.src = item.entrada_qwen;
+    }
+    const nova = new Image();
+    imagem = nova;
+    nova.onload = () => {
+      if (imagem !== nova) return;
+      telas[0].width = 1100;
+      telas[0].height = Math.round(1100 * nova.naturalHeight / nova.naturalWidth);
+      const primeira = item.classes_anotadas?.findIndex((classe, i) =>
+        classe !== "F" && classe !== "E" && classe !== item.classes_puro?.[i]);
+      indiceSelecionado = primeira >= 0 ? primeira : 0;
+      atualizarGuia();
+    };
+    nova.src = item.imagem;
+  }
+  function atualizarGuia() {
+    if (!imagem?.naturalWidth) return;
+    const i = indiceSelecionado;
+    seletorEtapa.value = etapa;
+    progresso.style.width = `${100 * (etapa + 1) / etapas.length}%`;
+    voltar.disabled = etapa === 0;
+    avancar.disabled = etapa === etapas.length - 1;
+    const espacial = metodo === "previsto";
+    const nomeEtapa = painel.etapas[etapa];
+    mostrarResultado();
+    const modo = ["Quatro cantos", "Treino dos cantos"].includes(nomeEtapa) ? "cantos" :
+      nomeEtapa === "Ideia" ? "foto" :
+      nomeEtapa === "Grade" ? "ordem" : "grade";
+    desenharGrade(telas[0], imagem, projetar, i, modo, item.cantos);
+    legendas[0].textContent = modo === "foto" ? "Foto original" :
+      modo === "cantos" ? (item.grade ? "Cantos previstos" : "Cantos anotados") :
+      "Clique na grade para escolher uma célula.";
+    if (nomeEtapa === "Imagem e prompt" && entradaQwen?.naturalWidth) {
+      telas[0].getContext("2d").drawImage(entradaQwen, 0, 0, telas[0].width, telas[0].height);
+      legendas[0].textContent = "Imagem com a grade azul preparada para o Qwen";
+    }
+    const mostrarVista = espacial && etapa >= painel.etapas.indexOf("Perspectiva");
+    painel.querySelector(":scope > .palco").classList.toggle("duas-vistas", mostrarVista);
+    telas[1].parentElement.hidden = !mostrarVista;
+    if (mostrarVista) {
+      if (!corrigida) corrigida = corrigirPerspectiva(imagem, projetar);
+      telas[1].width = corrigida.width;
+      telas[1].height = corrigida.height;
+      desenharGrade(telas[1], corrigida, plano, i, "grade");
+      legendas[1].textContent = "Simulação da perspectiva · mesma célula em rosa";
+    }
+    const puro = item.classes_puro?.[i];
+    const ajuste = item.classes_qlora?.[i];
+    const alvo = item.classes_anotadas?.[i];
+    const altura = item.previsto?.[i];
+    const referencia = item.anotacao ? medida("Anotação", alvo, item.anotacao[i]) : "";
+    const antes = item.puro ? medida("Qwen puro", puro, item.puro[i]) : "";
+    const depois = item.qlora ? medida("QLoRA", ajuste, item.qlora[i]) : "";
+    const campeao = medida("Espacial", item.classes_previstas?.[i], altura, true);
+    const escala = `<p class="nota">0% é o piso. A linha tracejada marca metade da lateral. 100% é a borda.</p>`;
+    const fluxo = (...nomes) => `<div class="fluxo">${nomes.map((nome, j) =>
+      `<span class="${j === nomes.length - 1 ? "ativo" : ""}">${nome}</span>`).join("<b>→</b>")}</div>`;
+    const etapasPuro = [
+      `<h3>O que o Qwen recebe?</h3><p>A foto com a grade azul e uma instrução escrita.</p>`,
+      `<h3>144 posições</h3><p>Clique em um quadrado. A linha amarela acompanha a leitura da fileira, do canto laranja ao verde.</p>${fluxo("6 fileiras", "24 colunas", `Posição ${i + 1}`)}`,
+      `<h3>Qual é a altura aqui?</h3><p>O modelo escolhe uma letra para o trecho em rosa.</p><p>A · Piso<br>B · Até 30%<br>C · Entre 30% e 75%<br>D · A partir de 75%<br>E · Ilegível<br>F · Fora da carroceria</p>`,
+      `<h3>Resposta real</h3>${fluxo(`Célula ${i + 1}`, puro || "Sem resposta")}<p>${significados[puro] || "Sem classificação"}</p>`,
+      `<h3>Da letra à altura</h3><p>Cada letra tem uma altura fixa no gráfico.</p><div class="leitura">${antes}${referencia}</div>${escala}`
+    ];
+    const etapasEspaciais = [
+      "",
+      `<h3>Rede 1 · Localizador</h3>${fluxo("Mapa da foto", "Localizador", "4 pontos")}<p>${item.grade ? "A rede previu os quatro pontos numerados." : "Nesta avaliação usamos os quatro pontos anotados. Em fotos novas, o localizador prevê essas posições."}</p>`,
+      `<h3>Do trapézio ao retângulo</h3><p>Os quatro pontos permitem corrigir a perspectiva. Clique em qualquer vista para acompanhar o mesmo trecho.</p>`,
+      "",
+      "",
+      `<h3>Três métodos, uma célula</h3><div class="leitura">${referencia}${antes}${depois}${campeao}</div>${escala}`
+    ];
+    if (nomeEtapa === "Ideia") {
+      mostrarIdeia(visual, metodo);
+      return;
+    }
+    if (nomeEtapa === "Imagem e prompt") {
+      visual.innerHTML = `<h3>Instrução enviada ao Qwen</h3><pre class="prompt"></pre>
+        <p>Depois da instrução, o programa acrescenta seis fileiras com 24 sinais de interrogação em cada uma. O modelo escolhe uma letra para cada sinal.</p>`;
+      visual.querySelector("pre").textContent = promptQwen || "O prompt não foi incluído nesta galeria.";
+      return;
+    }
+    if (nomeEtapa === "Encoder") {
+      mostrarEncoder(visual, imagem, projetar, i);
+      return;
+    }
+    if (nomeEtapa === "Duas vistas") {
+      mostrarDuasVistas(visual, imagem, corrigida, projetar, i);
+      return;
+    }
+    if (nomeEtapa === "Três saídas") {
+      mostrarSaidas(visual, item, i);
+      return;
+    }
+    if (nomeEtapa === "Exemplo anotado") {
+      mostrarMarcacaoTreino(visual, metodo);
+      return;
+    }
+    if (nomeEtapa === "LoRA" || nomeEtapa === "QLoRA") {
+      mostrarAdaptadores(visual, nomeEtapa === "QLoRA");
+      return;
+    }
+    if (nomeEtapa === "Teste real") {
+      visual.innerHTML = `<h3>O que mudou nesta célula?</h3>
+        <p>Compare a letra marcada pela pessoa com as respostas dos modelos disponíveis.</p>
+        <div class="leitura">${referencia}${antes}${depois}</div>${escala}`;
+      return;
+    }
+    if (nomeEtapa === "Treinamento") {
+      mostrarTreinoQLoRA(visual);
+      return;
+    }
+    if (nomeEtapa === "Treino dos cantos") {
+      mostrarTreinoCantos(visual);
+      return;
+    }
+    if (nomeEtapa === "Treino da altura") {
+      mostrarMarcacaoTreino(visual, metodo);
+      const simulacao = document.createElement("div");
+      visual.append(simulacao);
+      mostrarTreinoAltura(simulacao);
+      return;
+    }
+    if (nomeEtapa === "Validação") {
+      mostrarValidacao(visual, item, metodo, i, indice => {
+        indiceSelecionado = indice;
+        atualizarGuia();
+        visual.querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
+      });
+      return;
+    }
+    const roteiro = espacial ? etapasEspaciais : etapasPuro;
+    const etapasExtras = ["Ideia", "Treinamento", "Treino dos cantos", "Treino da altura", "Validação"];
+    const indiceRoteiro = painel.etapas.slice(0, etapa).filter(nome => !etapasExtras.includes(nome)).length;
+    visual.innerHTML = roteiro[indiceRoteiro];
+  }
+  telas.forEach((tela, vista) => {
+    tela.onclick = evento => {
+      const caixa = tela.getBoundingClientRect();
+      const px = (evento.clientX - caixa.left) / caixa.width;
+      const py = (evento.clientY - caixa.top) / caixa.height;
+      const mapear = vista ? plano : projetar;
+      for (let i = 0; i < 144; i++) {
+        const x = i % 24, y = Math.floor(i / 24);
+        const poligono = new Path2D();
+        for (const [u, v] of [[x,y], [x+1,y], [x+1,y+1], [x,y+1]]) {
+          const [a, b] = mapear(u / 24, v / 6);
+          poligono.lineTo(a * tela.width, b * tela.height);
+        }
+        poligono.closePath();
+        if (tela.getContext("2d").isPointInPath(poligono, px * tela.width, py * tela.height)) {
+          indiceSelecionado = i;
+          atualizarGuia();
+          break;
+        }
+      }
+    };
+  });
+  selecionar.onchange = carregar;
+  voltar.onclick = () => ir(etapa - 1);
+  avancar.onclick = () => ir(etapa + 1);
+  carregar();
+}
+
+paineis.forEach(montarOficina);
 </script>
 </html>
